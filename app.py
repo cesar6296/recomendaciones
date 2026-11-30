@@ -5,12 +5,12 @@ import pandas as pd
 
 # Configuración visual de la página
 st.set_page_config(
-    page_title="Recomendador de Libros - Gutenberg Top 100",
+    page_title="Recomendador de Libros By Cesar Uziel Lopez Ayon",
     page_icon="📚",
     layout="wide"
 )
 
-st.title("📚 Sistema de Recomendación de Libros (PySpark & TF-IDF)")
+st.title("📚 Sistema de Recomendación de Libros (PySpark & TF-IDF) de Cesar Uziel Lopez Ayon")
 st.markdown("""
 Esta aplicación permite explorar las recomendaciones de libros del **Top 100 de Project Gutenberg**,
 calculadas previamente mediante un pipeline de Procesamiento de Lenguaje Natural (**TF-IDF** y **Similitud Coseno**) 
