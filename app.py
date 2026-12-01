@@ -109,7 +109,7 @@ with col1:
     with st.container(border=True):
         st.subheader("1. Descargar libros de Gutenberg")
         st.write(
-            "Descarga los primeros **n** libros en .txt del Top 100 usando BeautifulSoup"
+            "Descarga los primeros **N** libros en .txt"
         )
         n_descarga = st.number_input(
             "Cantidad de libros a descargar:",
@@ -158,7 +158,7 @@ with col2:
         )
         st.write("")
         st.write("")
-        if st.button("Calcular matriz con PySpark", use_container_width=True):
+        if st.button("Calcular matriz", use_container_width=True):
             try:
                 import motor_spark
 
