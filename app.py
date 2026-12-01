@@ -159,7 +159,7 @@ with col2:
         )
         st.write("")
         st.write("")
-        if st.button("⚙️ Calcular matriz con PySpark", use_container_width=True):
+        if st.button("Calcular matriz con PySpark", use_container_width=True):
             try:
                 import motor_spark
 
@@ -203,7 +203,7 @@ with col3:
                     key="input_palabras",
                 )
 
-            if st.button("🔍 Mostrar palabras representativas", use_container_width=True):
+            if st.button("Mostrar palabras representativas", use_container_width=True):
                 df_palabras = leer_palabras_representativas(libro_palabras, int(n_palabras))
                 if df_palabras is None:
                     st.error("No se encontró `vectores_pesos/`. Ejecuta primero el paso 2.")
