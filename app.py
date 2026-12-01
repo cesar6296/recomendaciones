@@ -137,7 +137,7 @@ with col1:
                             text=f"Descargando {i} de {total}: {nombre}",
                         )
                         programa.download_file(url, nombre, "Books/")
-                    st.success(f"¡Listo! Se procesaron {total} libros en `Books/`.")
+                    st.success(f"¡Listo! Se procesaron {total} libros en Books.")
                     st.rerun()
         with b2:
             if st.button("🗑️ Limpiar libros", use_container_width=True):
@@ -145,7 +145,7 @@ with col1:
                     if os.path.exists(carpeta):
                         shutil.rmtree(carpeta)
                         os.makedirs(carpeta, exist_ok=True)
-                st.warning("Carpetas `Books/`, `vectores_pesos/` y `similitudes/` vaciadas.")
+                st.warning("Carpetas Books, vectores_pesos y similitudes vaciadas.")
                 st.rerun()
 
 # 2. Calcular vectores de pesos y matriz de similitudes con PySpark
