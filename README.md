@@ -28,7 +28,7 @@ La página está dividida en los **4 pasos** que nos pidió en las instrucciones
 
 ---
 
-## ⚠️ Profe una noota muyimportante sobre Java en Streamlit Cloud vs Local 
+## ⚠️ Profe una noota muy importante sobre Java en Streamlit Cloud vs Local 
 
 Profe, le comento por si lo prueba desde el enlace público de **Streamlit Cloud**: como esos servidores gratuitos solo traen Python y **no tienen Java instalado**, al presionar el botón del **Paso 2 (Calcular matriz con PySpark)** en la nube sale el error `JAVA_GATEWAY_EXITED`.
 
