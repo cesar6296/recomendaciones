@@ -28,12 +28,12 @@ La página está dividida en los **4 pasos** que nos pidió en las instrucciones
 
 ---
 
-## ⚠️ Profe una noota muy importante sobre Java en Streamlit Cloud vs Local 
+## ⚠️ Nota importante sobre Java 21 en Streamlit Cloud y local
 
-Profe, agregué el archivo `packages.txt` con `openjdk-17-jre-headless` para que **Streamlit Cloud** instale Java 17 automáticamente y el botón del **Paso 2 (Calcular matriz con PySpark)** también funcione directo en la página web.
+Profe, agregué el archivo `packages.txt` para que **Streamlit Cloud** instale automáticamente `openjdk-21-jre`. Se utiliza Java 21 porque el entorno actual de Streamlit está basado en Debian Trixie y ya no ofrece `openjdk-17-jre-headless` como paquete instalable. Este cambio permite que PySpark encuentre Java y que el botón del **Paso 2 (Calcular matriz con PySpark)** funcione directamente en la aplicación web.
 
 - **En Streamlit Cloud:** Los 4 pasos funcionan en línea. Solo tenga en cuenta que el servidor gratuito tiene **1 GB de RAM**, así que para probar el Paso 2 en la nube conviene hacerlo con **5 a 20 libros** (para los 100 libros completos es mejor correrlo en local).
-- **En local (con Java 17 o 21):** Los **4 pasos completos** funcionan sin límite de memoria y mucho más rápido.
+- **En local:** Los **4 pasos completos** funcionan con Java 17 o Java 21, sin el límite de memoria de Streamlit Cloud y normalmente con mayor velocidad.
 
 ---
 
