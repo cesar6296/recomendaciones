@@ -101,11 +101,22 @@ with col1:
             step=1,
             key="input_descarga",
         )
-        if st.button("📥 Descargar libros", use_container_width=True):
-            with st.spinner(f"Descargando los primeros {n_descarga} libros en Books/..."):
-                posiciones = list(range(1, int(n_descarga) + 1))
-                programa.main(n=posiciones, directory="Books/")
-            st.success(f"¡Listo! Se procesaron los primeros {n_descarga} libros en `Books/`.")
+        b1, b2 = st.columns(2)
+        with b1:
+            if st.button("📥 Descargar libros", use_container_width=True):
+                with st.spinner(f"Descargando los primeros {n_descarga} libros en Books/..."):
+                    posiciones = list(range(1, int(n_descarga) + 1))
+                    programa.main(n=posiciones, directory="Books/")
+                st.success(f"¡Listo! Se procesaron los primeros {n_descarga} libros en `Books/`.")
+                st.rerun()
+        with b2:
+            if st.button("🗑️ Limpiar libros", use_container_width=True):
+                if os.path.exists("Books"):
+                    for archivo in os.listdir("Books"):
+                        if archivo.endswith(".txt"):
+                            os.remove(os.path.join("Books", archivo))
+                st.warning("Carpeta `Books/` vaciada.")
+                st.rerun()
 
 with col2:
     with st.container(border=True):
