@@ -1,0 +1,164 @@
+import os
+import re
+import string
+import sys
+import nltk
+from nltk.corpus import stopwords
+from pyspark.sql import SparkSession, functions as F
+from pyspark.sql.types import FloatType, ArrayType, StructType, StructField, StringType
+from pyspark.ml import Pipeline
+
+from pyspark.ml.feature import (
+    RegexTokenizer,
+    StopWordsRemover,
+    CountVectorizer,
+    IDF,
+    Normalizer,
+)
+
+
+def obtener_stopwords_ingles() -> list[str]:
+    """Descarga (si hace falta) y regresa la lista de stopwords en inglés de NLTK."""
+    try:
+        return stopwords.words("english")
+    except LookupError:
+        nltk.download("stopwords", quiet=True)
+        return stopwords.words("english")
+
+
+def calcular_vectores_y_similitudes(
+    carpeta_libros: str = "Books",
+    carpeta_pesos: str = "vectores_pesos",
+    carpeta_similitudes: str = "similitudes",
+    top_palabras_por_libro: int = 50,
+) -> tuple[int, int]:
+    """Calcula en PySpark los vectores de pesos TF-IDF y la matriz de similitudes.
+
+    Reglas aplicadas según las instrucciones:
+    - Limpieza de puntuación usando `string.punctuation`.
+    - Eliminación de stopwords en inglés usando `nltk`.
+    - Vectorización TF-IDF + Normalización L2 en PySpark.
+    - Similitud coseno mediante `crossJoin` y UDF.
+    - Guarda los vectores de pesos (`vectores_pesos/`) y la matriz de similitudes (`similitudes/`) en disco.
+
+    Returns
+    -------
+    tuple[int, int]
+        (cantidad de libros procesados, cantidad de pares de similitud guardados)
+    """
+    os.environ["PYSPARK_PYTHON"] = sys.executable
+    os.environ["PYSPARK_DRIVER_PYTHON"] = sys.executable
+
+    spark = (
+        SparkSession.builder.appName("RecomendadorLibros")
+        .master("local[*]")
+        .config("spark.pyspark.python", sys.executable)
+        .config("spark.pyspark.driver.python", sys.executable)
+        .getOrCreate()
+    )
+    spark.sparkContext.setLogLevel("WARN")
+
+    try:
+        rdd = spark.sparkContext.wholeTextFiles(f"{carpeta_libros}/*.txt")
+        libros = (
+            rdd.toDF(["ruta", "texto"])
+            .withColumn("doc", F.regexp_extract("ruta", r"([^/]+)\.txt$", 1))
+            .select("doc", "texto")
+        )
+
+        total_libros = libros.count()
+        if total_libros == 0:
+            return 0, 0
+
+        # 1. Quitar encabezado y pie de licencia de Gutenberg
+        patron_gutenberg = (
+            r"(?s)\*\*\* ?START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK"
+            r".*?\*\*\*(.*?)\*\*\* ?END OF (?:THE|THIS) PROJECT GUTENBERG EBOOK"
+        )
+        cuerpo = F.regexp_extract("texto", patron_gutenberg, 1)
+        libros_limpios = libros.withColumn(
+            "texto",
+            F.when(F.length(cuerpo) > 0, cuerpo).otherwise(F.col("texto")),
+        )
+
+        # 2. Eliminar signos de puntuación usando string.punctuation y pasar a minúsculas
+        patron_puntuacion = "[" + re.escape(string.punctuation) + "]"
+        libros_limpios = libros_limpios.withColumn(
+            "texto",
+            F.lower(F.regexp_replace("texto", patron_puntuacion, " ")),
+        )
+
+        # 3. Pipeline TF-IDF con stopwords de NLTK
+        lista_stopwords = obtener_stopwords_ingles()
+        tokenizer = RegexTokenizer(
+            inputCol="texto", outputCol="tokens", pattern=r"\s+", minTokenLength=3
+        )
+        remover = StopWordsRemover(
+            inputCol="tokens", outputCol="palabras", stopWords=lista_stopwords
+        )
+        cv = CountVectorizer(
+            inputCol="palabras", outputCol="tf", vocabSize=20000, minDF=2.0
+        )
+        idf = IDF(inputCol="tf", outputCol="tfidf")
+        norm = Normalizer(inputCol="tfidf", outputCol="vec", p=2.0)
+
+        pipeline = Pipeline(stages=[tokenizer, remover, cv, idf, norm])
+        modelo = pipeline.fit(libros_limpios)
+        vectores = modelo.transform(libros_limpios).select("doc", "vec").cache()
+
+        # Vocabulario aprendido por CountVectorizer para extraer palabras representativas
+        vocabulario = modelo.stages[2].vocabulary
+        bc_vocab = spark.sparkContext.broadcast(vocabulario)
+
+        esquema_palabras = ArrayType(
+            StructType(
+                [
+                    StructField("palabra", StringType(), False),
+                    StructField("peso", FloatType(), False),
+                ]
+            )
+        )
+
+        @F.udf(esquema_palabras)
+        def extraer_top_palabras(vec):
+            vocab = bc_vocab.value
+            pares = [
+                (vocab[int(idx)], float(val))
+                for idx, val in zip(vec.indices, vec.values)
+            ]
+            pares.sort(key=lambda x: x[1], reverse=True)
+            return pares[:top_palabras_por_libro]
+
+        # Guardar vectores de pesos (top palabras por libro) en disco duro
+        df_pesos = (
+            vectores.withColumn("top", F.explode(extraer_top_palabras("vec")))
+            .select(
+                "doc",
+                F.col("top.palabra").alias("palabra"),
+                F.col("top.peso").alias("peso"),
+            )
+        )
+        df_pesos.coalesce(1).write.mode("overwrite").csv(carpeta_pesos, header=True)
+
+        # 4. Calcular matriz de similitudes (similitud coseno = producto punto)
+        @F.udf(FloatType())
+        def coseno(a, b):
+            return float(a.dot(b))
+
+        a = vectores.select(F.col("doc").alias("libro_a"), F.col("vec").alias("vec_a"))
+        b = vectores.select(F.col("doc").alias("libro_b"), F.col("vec").alias("vec_b"))
+
+        sims = (
+            a.crossJoin(b)
+            .filter("libro_a != libro_b")
+            .withColumn("similitud", coseno("vec_a", "vec_b"))
+            .select("libro_a", "libro_b", "similitud")
+            .cache()
+        )
+
+        total_pares = sims.count()
+        sims.coalesce(1).write.mode("overwrite").csv(carpeta_similitudes, header=True)
+
+        return total_libros, total_pares
+    finally:
+        spark.stop()
