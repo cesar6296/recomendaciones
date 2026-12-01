@@ -4,13 +4,47 @@ Este proyecto implementa un sistema distribuido de recomendación de libros basa
 
 ---
 
-## Relación con los Notebooks y Conceptos de Clase
+## 🖥️ Módulos de la Aplicación Web (`app.py`)
+
+La aplicación implementa los 4 módulos solicitados:
+
+1. **Descargar los primeros `n` libros de Gutenberg (`programa.py`):**
+   - Permite ingresar cuántos libros del Top 100 descargar (`1` a `100`) y muestra una barra de progreso en tiempo real libro por libro.
+   - Utiliza Python y **BeautifulSoup** (sin PySpark) para obtener los enlaces `.txt` y guardarlos en la carpeta `Books/`.
+   - Incluye un botón **Limpiar libros** para vaciar `Books/`, `vectores_pesos/` y `similitudes/` si se desea iniciar una prueba desde cero.
+
+2. **Calcular vectores de pesos y matriz de similitudes (`motor_spark.py`):**
+   - Ejecuta **PySpark** en modo local (`local[*]`) sobre todos los `.txt` en `Books/`.
+   - Aplica las reglas solicitadas: limpieza de puntuación usando `string.punctuation` y eliminación de stopwords en inglés usando `nltk`.
+   - Calcula los vectores **TF-IDF** normalizados (norma L2) y la **similitud coseno** entre todos los pares de libros mediante `crossJoin` y un UDF.
+   - Guarda ambos resultados en disco duro (`vectores_pesos/` y `similitudes/`).
+
+3. **Describir un libro mediante sus palabras más representativas:**
+   - Lista desplegable con los libros descargados y caja numérica para elegir cuántas palabras mostrar.
+   - Lee directamente los vectores de pesos almacenados en `vectores_pesos/` y muestra una tabla ordenada junto con una gráfica de barras horizontal.
+
+4. **Recomendar `n` libros similares:**
+   - Lista desplegable para seleccionar un libro y caja numérica para elegir cuántas recomendaciones mostrar.
+   - Lee directamente la matriz de similitudes almacenada en `similitudes/` y muestra los libros más parecidos con su porcentaje de similitud y gráfica de barras.
+
+---
+
+## ⚠️ Nota sobre PySpark en Streamlit Cloud vs. Ejecución Local
+
+> **Importante:** Apache Spark corre sobre la **Máquina Virtual de Java (JVM)**. Los servidores gratuitos de **Streamlit Cloud** únicamente proveen un entorno Python y **no cuentan con Java instalado**, por lo que al presionar el botón del **Paso 2 (Calcular matriz con PySpark)** en la versión desplegada en la nube aparecerá el error `JAVA_GATEWAY_EXITED`.
+>
+> - **En la nube (Streamlit Cloud):** Los pasos **1, 3 y 4** funcionan directamente gracias a que los archivos `vectores_pesos/` y `similitudes/` ya fueron precalculados y incluidos en el repositorio.
+> - **En local (macOS con Java 17 o 21):** Los **4 pasos completos** (incluido el cálculo distribuido en PySpark del Paso 2) funcionan al 100%.
+
+---
+
+## 📚 Relación con los Notebooks y Conceptos de Clase
 
 El proyecto integra y consolida cada uno de los temas vistos a lo largo de la materia de **Sistemas Distribuidos**:
 
 ### 1. `testConfig.ipynb` y `createRDD.ipynb`
 * **Lo que se vio en clase:** Configuración inicial del entorno de Spark, creación de contextos con `SparkContext('local[*]')` y comprensión de la arquitectura distribuida/hilos en local.
-* **Dónde está en el proyecto:** Al inicio de `Recomendador.ipynb`, configurando la sesión con `SparkSession.builder.appName("Recomendador").master('local[*]')`, aprovechando todos los núcleos de la máquina.
+* **Dónde está en el proyecto:** Al inicio de `Recomendador.ipynb` y `motor_spark.py`, configurando la sesión con `SparkSession.builder.master('local[*]')`, aprovechando todos los núcleos de la máquina.
 
 ### 2. `DocumentSimiilarity.ipynb`
 * **Lo que se vio en clase:** Lectura distribuida de archivos de texto completos desde disco mediante `sc.wholeTextFiles(...)`.
@@ -18,40 +52,21 @@ El proyecto integra y consolida cada uno de los temas vistos a lo largo de la ma
 
 ### 3. `createDataframe.ipynb`
 * **Lo que se vio en clase:** Creación y transformación de DataFrames a partir de RDDs (`.toDF(...)`), esquematización con columnas nombradas, proyección con `.select()` y generación de nuevas columnas con `.withColumn()`.
-* **Dónde está en el proyecto:** En la estructuración del corpus:
-  ```python
-  libros = (rdd.toDF(['ruta', 'texto'])
-               .withColumn('doc', F.regexp_extract('ruta', r'([^/]+)\.txt$', 1))
-               .select('doc', 'texto'))
-  ```
+* **Dónde está en el proyecto:** En la estructuración del corpus (`doc`, `texto`).
 
 ### 4. `map.ipynb`, `MoreOnRDD.ipynb` y `wordCount.ipynb`
 * **Lo que se vio en clase:** Procesamiento de texto, conteo de palabras, transformación funcional con `map`/`flatMap`, limpieza mediante expresiones regulares y eliminación de signos y caracteres no alfabéticos.
-* **Dónde está en el proyecto:** En la etapa de preprocesamiento y limpieza: eliminación de metadatos de licencias de Gutenberg y estandarización a minúsculas solo con caracteres alfabéticos usando `regexp_replace` y `lower`:
-  ```python
-  F.lower(F.regexp_replace('texto', r'[^\p{L}\s]', ' '))
-  ```
+* **Dónde está en el proyecto:** En la etapa de preprocesamiento y limpieza de puntuación (`string.punctuation`) y estandarización a minúsculas.
 
 ### 5. `Freq_dataframe.ipynb`
-* **Lo que se vio en clase:**
-  - Concepto teórico de **TF (Term Frequency)** y la necesidad de normalizar vectores de texto.
-  - Creación de funciones definidas por el usuario (**UDFs**) con `@F.udf(FloatType())` para operar fila por fila sobre columnas distribuidas.
-  - Relacionar documentos y comparar frecuencias relativas.
-* **Dónde está en el proyecto:**
-  - El cálculo formal y escalable de **TF-IDF normalizado (L2)** mediante el pipeline de `pyspark.ml` (`RegexTokenizer` ➔ `StopWordsRemover` ➔ `CountVectorizer` ➔ `IDF` ➔ `Normalizer`).
-  - La función UDF `@F.udf(FloatType())` para calcular el producto punto (Similitud Coseno) entre cada par de vectores normalizados:
-    ```python
-    @F.udf(FloatType())
-    def coseno(a, b):
-        return float(a.dot(b))
-    ```
-  - El uso de `crossJoin()` para cruzar todos los libros contra todos (100 × 100), descartar la diagonal (`libro_a != libro_b`) y rankear las mayores similitudes.
+* **Lo que se vio en clase:** Concepto teórico de **TF (Term Frequency)**, normalización de vectores de texto y creación de funciones definidas por el usuario (**UDFs**) con `@F.udf(FloatType())`.
+* **Dónde está en el proyecto:** En el cálculo formal de **TF-IDF normalizado (L2)** mediante `pyspark.ml`, la función UDF `@F.udf(FloatType())` para el producto punto (Similitud Coseno) y el `crossJoin()` entre todos los libros.
 
 ---
 
-## Requisitos previos
+## 📋 Requisitos previos (macOS)
 
-- **macOS** (compatible con procesadores Apple Silicon e Intel).
+- **macOS** (Apple Silicon o Intel).
 - **Python 3.11** o **3.12**.
 - **Java 17** o **21** (requerido por Apache Spark). Verifica con:
   ```bash
@@ -65,40 +80,15 @@ El proyecto integra y consolida cada uno de los temas vistos a lo largo de la ma
 
 ---
 
-## Pasos de Instalación y Ejecución
+## 🚀 Pasos de Instalación y Ejecución en Local
 
-### 1. Clonar el repositorio y crear el entorno virtual
-En la terminal, dentro de la carpeta del proyecto:
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt
-```
-
-### 2. Descargar los libros de Project Gutenberg
-Ejecuta el script de descarga:
-```bash
-python programa.py
-```
-Esto descargará los libros en formato `.txt` dentro de la carpeta `Books/` (con respaldo automático si el servidor principal está en mantenimiento).
-
-### 3. Ejecutar el pipeline de procesamiento en PySpark
-Abre Jupyter Notebook:
-```bash
-jupyter notebook
-```
-Abre y ejecuta todas las celdas de `Recomendador.ipynb`.
-Este notebook realiza:
-1. Lectura distribuida con `sc.wholeTextFiles("Books/*.txt")`.
-2. Limpieza de encabezados y licencias de Gutenberg.
-3. Extracción de características con **TF-IDF** (`RegexTokenizer` → `StopWordsRemover` → `CountVectorizer` → `IDF` → `Normalizer`).
-4. Cálculo de **Similitud Coseno** entre todos los pares mediante `crossJoin` y un UDF vectorizado.
-5. Exportación de las similitudes en `similitudes/` en formato CSV.
-
-### 4. Iniciar la aplicación web (Streamlit)
-Una vez generado el CSV en `similitudes/`, corre la aplicación interactiva:
-```bash
+export JAVA_HOME=$(/usr/libexec/java_home -v 17)
 streamlit run app.py
 ```
-Abre en tu navegador `http://localhost:8501`. Podrás seleccionar cualquier libro del desplegable y ajustar con un slider cuántas recomendaciones deseas visualizar en tiempo real.
+
+Abre en tu navegador `http://localhost:8501`.

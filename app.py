@@ -1,18 +1,17 @@
 import glob
 import os
+import shutil
 import streamlit as st
 import pandas as pd
 
 import programa
 
-# Configuración visual de la página
 st.set_page_config(
     page_title="Proyecto PySpark - Recomendador de Libros",
     page_icon="📚",
     layout="wide",
 )
 
-# Forze para que todo el texto sea negro
 st.markdown(
     """
     <style>
@@ -27,11 +26,8 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# ---------------------------------------------------------------------------
-# Funciones auxiliares que leen desde disco duro (Pasos 3 y 4)
-# ---------------------------------------------------------------------------
+
 def obtener_libros_descargados(carpeta: str = "Books") -> list[str]:
-    """Lista los nombres de los libros .txt disponibles en disco."""
     if not os.path.exists(carpeta):
         return []
     archivos = [
@@ -45,7 +41,6 @@ def obtener_libros_descargados(carpeta: str = "Books") -> list[str]:
 def leer_palabras_representativas(
     titulo: str, n_palabras: int, carpeta_pesos: str = "vectores_pesos"
 ) -> pd.DataFrame | None:
-    """Lee los vectores de pesos guardados en disco y extrae las top N palabras del libro."""
     archivos = glob.glob(os.path.join(carpeta_pesos, "*.csv"))
     if not archivos:
         return None
@@ -57,7 +52,6 @@ def leer_palabras_representativas(
 def leer_recomendaciones(
     titulo: str, n_libros: int, carpeta_similitudes: str = "similitudes"
 ) -> pd.DataFrame | None:
-    """Lee la matriz de similitudes guardada en disco y extrae los N libros más parecidos."""
     archivos = glob.glob(os.path.join(carpeta_similitudes, "*.csv"))
     if not archivos:
         return None
@@ -73,16 +67,20 @@ def leer_recomendaciones(
 
 
 def contar_filas_csv(carpeta: str) -> int:
-    """Cuenta registros de un CSV generado por Spark para mostrar métricas."""
     archivos = glob.glob(os.path.join(carpeta, "*.csv"))
     if not archivos:
         return 0
     return len(pd.read_csv(archivos[0]))
 
 
-# ---------------------------------------------------------------------------
-# Encabezado y métricas generales
-# ---------------------------------------------------------------------------
+def contar_libros_en_similitudes(carpeta: str = "similitudes") -> int:
+    archivos = glob.glob(os.path.join(carpeta, "*.csv"))
+    if not archivos:
+        return 0
+    df = pd.read_csv(archivos[0])
+    return df["libro_a"].nunique() if "libro_a" in df.columns else 0
+
+
 st.title("📚 Proyecto PySpark: Recomendador de Libros")
 st.caption(
     "Top 100 de Project Gutenberg · Descarga con BeautifulSoup · "
@@ -90,18 +88,24 @@ st.caption(
 )
 
 libros_disponibles = obtener_libros_descargados()
+libros_procesados = contar_libros_en_similitudes()
+
 m1, m2, m3 = st.columns(3)
 m1.metric("📖 Libros en disco (Books/)", len(libros_disponibles))
 m2.metric("🔤 Registros de pesos TF-IDF", contar_filas_csv("vectores_pesos"))
 m3.metric("🔗 Pares de similitud", contar_filas_csv("similitudes"))
 
+if len(libros_disponibles) > 0 and len(libros_disponibles) != libros_procesados:
+    st.warning(
+        f"⚠️ Tienes {len(libros_disponibles)} libros en `Books/` pero {libros_procesados} "
+        "procesados en `similitudes/`. Ejecuta el **Paso 2** para actualizar."
+    )
+
 st.divider()
 
-# ---------------------------------------------------------------------------
-# FILA 1 (Simétrica): 1. Descarga y 2. Cálculo en PySpark
-# ---------------------------------------------------------------------------
 col1, col2 = st.columns(2, gap="large")
 
+# 1. Descargar los primeros "n" libros de Project Gutenberg
 with col1:
     with st.container(border=True):
         st.subheader("1. Descargar libros de Gutenberg")
@@ -119,20 +123,33 @@ with col1:
         b1, b2 = st.columns(2)
         with b1:
             if st.button("📥 Descargar libros", use_container_width=True):
-                with st.spinner(f"Descargando los primeros {n_descarga} libros en Books/..."):
-                    posiciones = list(range(1, int(n_descarga) + 1))
-                    programa.main(n=posiciones, directory="Books/")
-                st.success(f"¡Listo! Se procesaron los primeros {n_descarga} libros en `Books/`.")
-                st.rerun()
+                posiciones = list(range(1, int(n_descarga) + 1))
+                barra = st.progress(0, text="Obteniendo lista del Top 100...")
+                links, titles = programa.get_links(n=posiciones)
+                if not links:
+                    barra.empty()
+                    st.error("No se pudieron obtener los enlaces de Gutenberg.")
+                else:
+                    os.makedirs("Books", exist_ok=True)
+                    total = len(links)
+                    for i, (url, nombre) in enumerate(zip(links, titles), start=1):
+                        barra.progress(
+                            i / total,
+                            text=f"Descargando {i} de {total}: {nombre}",
+                        )
+                        programa.download_file(url, nombre, "Books/")
+                    st.success(f"¡Listo! Se procesaron {total} libros en `Books/`.")
+                    st.rerun()
         with b2:
             if st.button("🗑️ Limpiar libros", use_container_width=True):
-                if os.path.exists("Books"):
-                    for archivo in os.listdir("Books"):
-                        if archivo.endswith(".txt"):
-                            os.remove(os.path.join("Books", archivo))
-                st.warning("Carpeta `Books/` vaciada.")
+                for carpeta in ["Books", "vectores_pesos", "similitudes"]:
+                    if os.path.exists(carpeta):
+                        shutil.rmtree(carpeta)
+                        os.makedirs(carpeta, exist_ok=True)
+                st.warning("Carpetas `Books/`, `vectores_pesos/` y `similitudes/` vaciadas.")
                 st.rerun()
 
+# 2. Calcular vectores de pesos y matriz de similitudes con PySpark
 with col2:
     with st.container(border=True):
         st.subheader("2. Calcular matriz de similitudes")
@@ -140,7 +157,7 @@ with col2:
             "Ejecuta PySpark sobre `Books/` (`string.punctuation` + `nltk`) "
             "y guarda `vectores_pesos/` y `similitudes/` en disco."
         )
-        st.write("")  # Espaciador para alinear altura con la tarjeta izquierda
+        st.write("")
         st.write("")
         if st.button("⚙️ Calcular matriz con PySpark", use_container_width=True):
             try:
@@ -160,11 +177,9 @@ with col2:
                     f"No se pudo ejecutar PySpark en este entorno (requiere Java 17/21 en local): {e}"
                 )
 
-# ---------------------------------------------------------------------------
-# FILA 2 (Simétrica): 3. Palabras representativas y 4. Recomendaciones
-# ---------------------------------------------------------------------------
 col3, col4 = st.columns(2, gap="large")
 
+# 3. Describir un libro mediante sus palabras más representativas
 with col3:
     with st.container(border=True):
         st.subheader("3. Palabras más representativas")
@@ -203,7 +218,13 @@ with col3:
                         use_container_width=True,
                         hide_index=True,
                     )
+                    st.bar_chart(
+                        data=df_palabras.set_index("Palabra")["peso"],
+                        horizontal=True,
+                        color="#2196F3",
+                    )
 
+# 4. Recomendar "n" libros similares
 with col4:
     with st.container(border=True):
         st.subheader("4. Recomendar libros similares")
