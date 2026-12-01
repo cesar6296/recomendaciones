@@ -83,7 +83,7 @@ def contar_libros_en_similitudes(carpeta: str = "similitudes") -> int:
 
 st.title("📚 Proyecto PySpark: Recomendador de Libros")
 st.caption(
-    "Top 100 de Project Gutenberg | Descarga con BeautifulSoup, "
+    "Top 100 de Project Gutenberg - Descarga con BeautifulSoup, "
     "TF-IDF y Similitud Coseno en PySpark (string.punctuation + nltk)"
 )
 
