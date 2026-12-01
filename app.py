@@ -81,9 +81,9 @@ def contar_libros_en_similitudes(carpeta: str = "similitudes") -> int:
     return df["libro_a"].nunique() if "libro_a" in df.columns else 0
 
 
-st.title("Proyecto PySpark: Recomendador de Libros")
+st.title("Proyecto: Recomendador de Libros")
 st.caption(
-    "TF-IDF y Similitud Coseno en PySpark"
+    "TF-IDF y Similitud Coseno"
 )
 
 libros_disponibles = obtener_libros_descargados()
