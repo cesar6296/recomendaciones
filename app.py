@@ -83,8 +83,7 @@ def contar_libros_en_similitudes(carpeta: str = "similitudes") -> int:
 
 st.title("Proyecto PySpark: Recomendador de Libros")
 st.caption(
-    "Top 100 de Project Gutenberg - Descarga con BeautifulSoup, "
-    "TF-IDF y Similitud Coseno en PySpark (string.punctuation + nltk)"
+    "TF-IDF y Similitud Coseno en PySpark"
 )
 
 libros_disponibles = obtener_libros_descargados()
@@ -97,8 +96,8 @@ m3.metric("Pares de similitud", contar_filas_csv("similitudes"))
 
 if len(libros_disponibles) > 0 and len(libros_disponibles) != libros_procesados:
     st.warning(
-        f"⚠️ Tienes {len(libros_disponibles)} libros en `Books/` pero {libros_procesados} "
-        "procesados en `similitudes/`. Ejecuta el **Paso 2** para actualizar."
+        f"Tienes {len(libros_disponibles)} libros en Books pero {libros_procesados} "
+        "procesados en similitudes. Ejecuta el **Paso 2** para actualizar"
     )
 
 st.divider()
