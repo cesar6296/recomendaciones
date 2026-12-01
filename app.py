@@ -12,6 +12,21 @@ st.set_page_config(
     layout="wide",
 )
 
+# Forzar texto negro en toda la interfaz
+st.markdown(
+    """
+    <style>
+    .stApp, .stApp p, .stApp span, .stApp label, .stApp div,
+    .stApp h1, .stApp h2, .stApp h3, .stApp h4,
+    [data-testid="stMetricLabel"], [data-testid="stMetricValue"],
+    [data-testid="stCaptionContainer"] {
+        color: #000000 !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 # ---------------------------------------------------------------------------
 # Funciones auxiliares que leen desde disco duro (Pasos 3 y 4)
 # ---------------------------------------------------------------------------
