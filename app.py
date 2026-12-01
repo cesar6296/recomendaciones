@@ -83,7 +83,7 @@ def contar_libros_en_similitudes(carpeta: str = "similitudes") -> int:
 
 st.title("Proyecto: Recomendador de Libros")
 st.caption(
-    "TF-IDF y Similitud Coseno"
+    "Sistema de recomendación basado en TF-IDF y similitud coseno"
 )
 
 libros_disponibles = obtener_libros_descargados()
