@@ -12,7 +12,7 @@ st.set_page_config(
     layout="wide",
 )
 
-# Forzar texto negro en toda la interfaz
+# Forze para que todo el texto sea negro
 st.markdown(
     """
     <style>
