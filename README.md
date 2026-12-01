@@ -29,8 +29,6 @@ La página está dividida en los **4 pasos** que nos pidió en las instrucciones
 ---
 
 ## ⚠️ Profe una noota muy importante sobre Java en Streamlit Cloud vs Local 
-=======
-## ⚠️ Nota sobre PySpark en Streamlit Cloud vs. Local
 
 Profe, agregué el archivo `packages.txt` con `openjdk-17-jre-headless` para que **Streamlit Cloud** instale Java 17 automáticamente y el botón del **Paso 2 (Calcular matriz con PySpark)** también funcione directo en la página web.
 
