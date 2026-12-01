@@ -28,12 +28,16 @@ La página está dividida en los **4 pasos** que nos pidió en las instrucciones
 
 ---
 
+<<<<<<< HEAD
 ## ⚠️ Profe una noota muy importante sobre Java en Streamlit Cloud vs Local 
+=======
+## ⚠️ Nota sobre PySpark en Streamlit Cloud vs. Local
+>>>>>>> 982c049 (feat: agregar packages.txt con Java 17 para Streamlit Cloud)
 
-Profe, le comento por si lo prueba desde el enlace público de **Streamlit Cloud**: como esos servidores gratuitos solo traen Python y **no tienen Java instalado**, al presionar el botón del **Paso 2 (Calcular matriz con PySpark)** en la nube sale el error `JAVA_GATEWAY_EXITED`.
+Profe, agregué el archivo `packages.txt` con `openjdk-17-jre-headless` para que **Streamlit Cloud** instale Java 17 automáticamente y el botón del **Paso 2 (Calcular matriz con PySpark)** también funcione directo en la página web.
 
-- **En Streamlit Cloud:** Los pasos **1, 3 y 4** funcionan directo porque ya subí `vectores_pesos/` y `similitudes/` precalculados al repositorio.
-- **En local (con Java 17 o 21):** Los **4 pasos completos** (incluido PySpark en el Paso 2) funcionan sin problema.
+- **En Streamlit Cloud:** Los 4 pasos funcionan en línea. Solo tenga en cuenta que el servidor gratuito tiene **1 GB de RAM**, así que para probar el Paso 2 en la nube conviene hacerlo con **5 a 20 libros** (para los 100 libros completos es mejor correrlo en local).
+- **En local (con Java 17 o 21):** Los **4 pasos completos** funcionan sin límite de memoria y mucho más rápido.
 
 ---
 
