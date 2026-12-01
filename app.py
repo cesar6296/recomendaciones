@@ -153,9 +153,11 @@ with col2:
     with st.container(border=True):
         st.subheader("2. Calcular matriz de similitudes")
         st.write(
-            "Ejecuta PySpark sobre Books (string.punctuation + nltk) "
-            "y guarda vectores pesos y similitudes en disco"
-        )
+    "Procesa los libros de la carpeta Books mediante PySpark, "
+    "realiza la limpieza del texto con string.punctuation y NLTK, "
+    "calcula los vectores TF-IDF y la similitud coseno entre los libros, "
+    "y almacena los resultados en disco para su posterior consulta."
+      )
         st.write("")
         st.write("")
         if st.button("Calcular matriz", use_container_width=True):
