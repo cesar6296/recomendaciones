@@ -7,7 +7,7 @@ import pandas as pd
 import programa
 
 st.set_page_config(
-    page_title="Proyecto PySpark - Recomendador de Libros",
+    page_title="Recomendador de Libros de Cesar Uziel Lopez",
     page_icon="📚",
     layout="wide",
 )
@@ -110,7 +110,7 @@ with col1:
     with st.container(border=True):
         st.subheader("1. Descargar libros de Gutenberg")
         st.write(
-            "Descarga los primeros **n** libros en `.txt` del Top 100 usando BeautifulSoup."
+            "Descarga los primeros **n** libros en .txt del Top 100 usando BeautifulSoup"
         )
         n_descarga = st.number_input(
             "Cantidad de libros a descargar:",
@@ -154,8 +154,8 @@ with col2:
     with st.container(border=True):
         st.subheader("2. Calcular matriz de similitudes")
         st.write(
-            "Ejecuta PySpark sobre `Books/` (`string.punctuation` + `nltk`) "
-            "y guarda `vectores_pesos/` y `similitudes/` en disco."
+            "Ejecuta PySpark sobre Books (string.punctuation + nltk) "
+            "y guarda vectores pesos y similitudes en disco"
         )
         st.write("")
         st.write("")
@@ -184,7 +184,7 @@ with col3:
     with st.container(border=True):
         st.subheader("3. Palabras más representativas")
         if not libros_disponibles:
-            st.info("No hay libros descargados en `Books/` todavía.")
+            st.info("No hay libros descargados en Books todavía")
         else:
             c3_a, c3_b = st.columns([3, 1])
             with c3_a:
@@ -229,7 +229,7 @@ with col4:
     with st.container(border=True):
         st.subheader("4. Recomendar libros similares")
         if not libros_disponibles:
-            st.info("No hay libros descargados en `Books/` todavía.")
+            st.info("No hay libros descargados en Books todavía")
         else:
             c4_a, c4_b = st.columns([3, 1])
             with c4_a:
@@ -248,12 +248,12 @@ with col4:
                     key="input_recs",
                 )
 
-            if st.button("✨ Recomendar libros", use_container_width=True):
+            if st.button("Recomendar libros", use_container_width=True):
                 recs = leer_recomendaciones(libro_gusto, int(n_recs))
                 if recs is None:
-                    st.error("No se encontró `similitudes/`. Ejecuta primero el paso 2.")
+                    st.error("No se encontró similitudes. Ejecuta primero el paso 2")
                 elif recs.empty:
-                    st.warning("No hay recomendaciones para este libro. Ejecuta el paso 2.")
+                    st.warning("No hay recomendaciones para este libro. Ejecuta el paso 2")
                 else:
                     recs["Posición"] = range(1, len(recs) + 1)
                     recs["Similitud"] = (recs["similitud"] * 100).map("{:.2f}%".format)
