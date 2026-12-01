@@ -4,7 +4,7 @@ Este proyecto implementa un sistema distribuido de recomendación de libros basa
 
 ---
 
-## 📚 Relación con los Notebooks y Conceptos de Clase
+## Relación con los Notebooks y Conceptos de Clase
 
 El proyecto integra y consolida cada uno de los temas vistos a lo largo de la materia de **Sistemas Distribuidos**:
 
@@ -49,7 +49,7 @@ El proyecto integra y consolida cada uno de los temas vistos a lo largo de la ma
 
 ---
 
-## 📋 Requisitos previos
+## Requisitos previos
 
 - **macOS** (compatible con procesadores Apple Silicon e Intel).
 - **Python 3.11** o **3.12**.
@@ -65,7 +65,7 @@ El proyecto integra y consolida cada uno de los temas vistos a lo largo de la ma
 
 ---
 
-## 🚀 Pasos de Instalación y Ejecución
+## Pasos de Instalación y Ejecución
 
 ### 1. Clonar el repositorio y crear el entorno virtual
 En la terminal, dentro de la carpeta del proyecto:
