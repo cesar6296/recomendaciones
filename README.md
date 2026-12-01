@@ -4,7 +4,7 @@ Profe, este es mi proyecto final de **Sistemas Distribuidos**: un sistema de rec
 
 ---
 
-## 🖥️ ¿Qué hace cada parte de la aplicación web (`app.py`)?
+## ¿Qué hace cada parte de la aplicación web (`app.py`)?
 
 La página está dividida en los **4 pasos** que nos pidió en las instrucciones:
 
@@ -28,7 +28,7 @@ La página está dividida en los **4 pasos** que nos pidió en las instrucciones
 
 ---
 
-## ⚠️ Nota importante sobre Java en Streamlit Cloud vs. Local
+## ⚠️ Profe una noota muyimportante sobre Java en Streamlit Cloud vs Local 
 
 Profe, le comento por si lo prueba desde el enlace público de **Streamlit Cloud**: como esos servidores gratuitos solo traen Python y **no tienen Java instalado**, al presionar el botón del **Paso 2 (Calcular matriz con PySpark)** en la nube sale el error `JAVA_GATEWAY_EXITED`.
 
@@ -37,7 +37,7 @@ Profe, le comento por si lo prueba desde el enlace público de **Streamlit Cloud
 
 ---
 
-## 📚 Cómo conecté los notebooks de clase con el proyecto
+## Cómo conecté los notebooks de clase con el proyecto
 
 * **`testConfig.ipynb` y `createRDD.ipynb`:** Configuración de `SparkSession.builder.master('local[*]')` para usar todos los hilos disponibles.
 * **`DocumentSimiilarity.ipynb`:** Lectura paralela de los libros con `sc.wholeTextFiles("Books/*.txt")`.
@@ -47,7 +47,7 @@ Profe, le comento por si lo prueba desde el enlace público de **Streamlit Cloud
 
 ---
 
-## 🚀 Profe, aquí están los pasos para correrlo en local (Mac)
+## Profe, aquí están los pasos para correrlo en local (Mac)
 
 Necesita **Python 3.11 o 3.12** y **Java 17 o 21** instalado. En la terminal, dentro de la carpeta del proyecto:
 
