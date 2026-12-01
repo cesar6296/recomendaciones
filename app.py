@@ -162,10 +162,10 @@ with col2:
             try:
                 import motor_spark
 
-                with st.spinner("Ejecutando pipeline TF-IDF y similitud coseno en PySpark..."):
+                with st.spinner("Ejecutando TF-IDF y similitud coseno..."):
                     total_libros, total_pares = motor_spark.calcular_vectores_y_similitudes()
                 if total_libros == 0:
-                    st.warning("No hay archivos `.txt` en `Books/`. Descarga algunos primero.")
+                    st.warning("No hay archivos .txt en Books. Descarga algunos primero.")
                 else:
                     st.success(
                         f"¡Cálculo completado! {total_libros} libros procesados "
@@ -205,9 +205,9 @@ with col3:
             if st.button("Mostrar palabras representativas", use_container_width=True):
                 df_palabras = leer_palabras_representativas(libro_palabras, int(n_palabras))
                 if df_palabras is None:
-                    st.error("No se encontró `vectores_pesos/`. Ejecuta primero el paso 2.")
+                    st.error("No se encontró vectores_pesos. Ejecuta primero el paso 2.")
                 elif df_palabras.empty:
-                    st.warning("Este libro no tiene palabras en `vectores_pesos/`. Ejecuta el paso 2.")
+                    st.warning("Este libro no tiene palabras en vectores_pesos/. Ejecuta el paso 2.")
                 else:
                     df_palabras["Posición"] = range(1, len(df_palabras) + 1)
                     df_palabras["Peso TF-IDF"] = df_palabras["peso"].map("{:.4f}".format)
