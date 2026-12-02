@@ -7,7 +7,7 @@ import pandas as pd
 import programa
 
 st.set_page_config(
-    page_title="Recomendador de Libros de Cesar Uziel Lopez",
+    page_title="Recomendador  de Libros de Cesar Uziel Lopez Ayon",
     page_icon="📚",
     layout="wide",
 )
@@ -81,7 +81,7 @@ def contar_libros_en_similitudes(carpeta: str = "similitudes") -> int:
     return df["libro_a"].nunique() if "libro_a" in df.columns else 0
 
 
-st.title("Proyecto: Recomendador de Libros")
+st.title("Proyecto: Recomendador de Librosde Cesar Uziel Lopez Ayon")
 st.caption(
     "Sistema de recomendación basado en TF-IDF y similitud coseno"
 )
