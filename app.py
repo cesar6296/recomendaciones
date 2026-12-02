@@ -82,12 +82,13 @@ def contar_libros_en_similitudes(carpeta: str = "similitudes") -> int:
 
 
 
+
 st.markdown(
     """
     <h1 style="color: #000000;">
         Proyecto:<br>
         Recomendador de Libros de
-        <span style="color: #2563EB;">
+        <span style="color: #2563EB !important;">
             Cesar Uziel Lopez Ayon
         </span>
     </h1>
@@ -99,6 +100,7 @@ st.markdown(
     '<p style="color: #000000;">Sistema de recomendación basado en TF-IDF y similitud coseno</p>',
     unsafe_allow_html=True
 )
+
 
 
 libros_disponibles = obtener_libros_descargados()
