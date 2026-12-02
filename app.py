@@ -81,7 +81,7 @@ def contar_libros_en_similitudes(carpeta: str = "similitudes") -> int:
     return df["libro_a"].nunique() if "libro_a" in df.columns else 0
 
 
-st.title("Proyecto: Recomendador de Librosde Cesar Uziel Lopez Ayon")
+st.title("Proyecto: Recomendador de Libros de Cesar Uziel Lopez Ayon")
 st.caption(
     "Sistema de recomendación basado en TF-IDF y similitud coseno"
 )
