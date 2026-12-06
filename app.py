@@ -1,9 +1,6 @@
-import contextlib
 import glob
-import io
 import os
 import shutil
-import requests
 import streamlit as st
 import pandas as pd
 
@@ -122,34 +119,6 @@ if len(libros_disponibles) > 0 and len(libros_disponibles) != libros_procesados:
         f"Tienes {len(libros_disponibles)} libros en Books pero {libros_procesados} "
         "procesados en similitudes. Ejecuta el **Paso 2** para actualizar"
     )
-
-# ---- DIAGNÓSTICO DE CONEXIÓN (borra este bloque cuando todo funcione) ----
-with st.expander("🔍 Diagnóstico de conexión"):
-    if st.button("Probar conexión"):
-        st.markdown("**1. ¿Responden los sitios?**")
-        pruebas = {
-            "Gutenberg": "https://www.gutenberg.org/browse/scores/top",
-            "Wayback": "http://web.archive.org/web/20261115112530/https://www.gutenberg.org/browse/scores/top",
-            "Google (control)": "https://www.google.com",
-        }
-        for nombre, url in pruebas.items():
-            try:
-                r = requests.get(
-                    url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15
-                )
-                st.write(f"**{nombre}:** código {r.status_code}, {len(r.text)} caracteres")
-            except Exception as e:
-                st.write(f"**{nombre}:** ❌ {type(e).__name__}: {e}")
-
-        st.markdown("**2. Lo que imprime tu `get_links` (pidiendo 3 libros):**")
-        salida = io.StringIO()
-        with contextlib.redirect_stdout(salida):
-            links_t, titles_t = programa.get_links(n=[1, 2, 3])
-        st.code(salida.getvalue() or "(no imprimió nada)")
-        st.write(f"Enlaces obtenidos: {len(links_t)}")
-        if links_t:
-            st.write(titles_t)
-# ---------------------------------------------------------------------------
 
 st.divider()
 
