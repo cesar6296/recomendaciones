@@ -6,11 +6,45 @@ import requests
 from bs4 import BeautifulSoup
 
 
+def _items_top100(html: str):
+    """Devuelve los <li> del primer Top 100 EBooks que sí tenga libros.
+
+    Orden de búsqueda: yesterday -> 7 days -> 30 days. Gutenberg a veces deja
+    vacías las listas de ayer y 7 días, así que se usa la primera que tenga libros.
+    Solo acepta listas cuyos enlaces sean de libros (/ebooks/<id>), para no
+    confundirse con la lista de autores.
+    """
+    parser = BeautifulSoup(html, "html.parser")
+    encabezados = parser.find_all(
+        lambda tag: tag.name in ["h2", "h3"]
+        and tag.get_text(strip=True)
+        and "Top 100 EBooks" in tag.get_text()
+    )
+    for encabezado in encabezados:
+        lista = encabezado.find_next("ol")
+        if lista is None:
+            continue
+        items = lista.find_all("li")
+        if not items:
+            continue
+        primer_enlace = items[0].find("a")
+        if primer_enlace is None or not re.search(
+            r"/ebooks/\d+", primer_enlace.get("href", "")
+        ):
+            continue
+        titulo_lista = lista.find_previous(["h2", "h3"])
+        nombre_lista = titulo_lista.get_text(strip=True) if titulo_lista else "?"
+        print(f"Usando lista: {nombre_lista} ({len(items)} libros)")
+        return items
+    return []
+
+
 def get_links(n: int | list[int] = -1) -> tuple[list[str], list[str]]:
     """Obtiene los URLs y los nombres de los libros del Top 100 de Project Gutenberg.
 
     Soporta fallback automático a mirror de archivo (Wayback Machine) si Gutenberg
-    está en mantenimiento temporal (503 Service Unavailable).
+    está en mantenimiento temporal (503 Service Unavailable) o si su página no
+    trae libros en el Top 100.
 
     Parameters
     ----------
@@ -26,6 +60,7 @@ def get_links(n: int | list[int] = -1) -> tuple[list[str], list[str]]:
         Nombres de archivo limpios (.txt).
     """
     url_base = "https://www.gutenberg.org/browse/scores/top"
+    url_mirror = "http://web.archive.org/web/20261115112530/https://www.gutenberg.org/browse/scores/top"
     headers = {
         "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
@@ -38,7 +73,7 @@ def get_links(n: int | list[int] = -1) -> tuple[list[str], list[str]]:
         response.raise_for_status()
     except (requests.exceptions.RequestException, requests.exceptions.HTTPError) as e:
         print(f"Aviso: Servidor principal de Gutenberg no disponible ({e}). Usando mirror de archivo histórico...")
-        url = "http://web.archive.org/web/20261115112530/https://www.gutenberg.org/browse/scores/top"
+        url = url_mirror
         usando_mirror = True
         try:
             response = requests.get(url, headers=headers, timeout=25)
@@ -48,21 +83,19 @@ def get_links(n: int | list[int] = -1) -> tuple[list[str], list[str]]:
             return [], []
 
     try:
-        parser = BeautifulSoup(response.text, "html.parser")
+        items = _items_top100(response.text)
 
-        # Buscar el encabezado del Top 100
-        encabezado = parser.find(
-            lambda tag: tag.name in ["h2", "h3"]
-            and tag.get_text(strip=True)
-            and "Top 100 EBooks" in tag.get_text()
-        )
+        # Si Gutenberg respondió pero sin libros en el Top 100, probar el mirror
+        if not items and not usando_mirror:
+            print("Aviso: la página de Gutenberg no trae libros en el Top 100. Usando mirror de archivo histórico...")
+            url = url_mirror
+            usando_mirror = True
+            response = requests.get(url, headers=headers, timeout=25)
+            response.raise_for_status()
+            items = _items_top100(response.text)
 
-        if encabezado is None:
-            raise ValueError("No se encontró la sección 'Top 100 EBooks' en la página.")
-
-        lista_libros = encabezado.find_next("ol")
-        if lista_libros is None:
-            raise ValueError("No se encontró la lista ordenada (<ol>) de libros.")
+        if not items:
+            raise ValueError("No se encontró ninguna lista del Top 100 EBooks con libros.")
 
         if n == -1:
             posiciones = None
@@ -74,7 +107,6 @@ def get_links(n: int | list[int] = -1) -> tuple[list[str], list[str]]:
         links = []
         titles = []
 
-        items = lista_libros.find_all("li")
         for posicion, elemento in enumerate(items, start=1):
             if posiciones is not None and posicion not in posiciones:
                 continue
