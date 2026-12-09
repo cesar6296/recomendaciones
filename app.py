@@ -91,9 +91,7 @@ st.markdown(
         Recomendador de Libros de
     </h1>
     <h1 style="color: #2563EB; margin-top: 0;">
-        Cesar Uziel Lopez Ayon
-        Jorge Alberto Soto 
-        Luis Fernando Hernadez 
+        Cesar Uziel Lopez Ayon, Jorge Alberto Soto, Luis Fernando Hernadez 
     </h1>
     """,
     unsafe_allow_html=True
