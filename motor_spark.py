@@ -237,12 +237,20 @@ def calcular_vectores_y_similitudes(
 
         return total_libros, total_pares
     finally:
-        if libros is not None:
-            libros.unpersist()
-        if vectores is not None:
-            vectores.unpersist()
-        if sims is not None:
-            sims.unpersist()
-        limpiar_salida(temp_pesos)
-        limpiar_salida(temp_similitudes)
-        spark.stop()
+        # Spark libera las cachés al detener la sesión. No llamamos a
+        # `unpersist()` aquí porque, si la JVM ya terminó por un error, Spark
+        # 4.x puede lanzar un NullPointerException durante esa limpieza y
+        # ocultar la excepción original del cálculo.
+        try:
+            spark.catalog.clearCache()
+        except Exception:
+            pass
+        try:
+            spark.stop()
+        except Exception:
+            pass
+        try:
+            limpiar_salida(temp_pesos)
+            limpiar_salida(temp_similitudes)
+        except OSError:
+            pass
