@@ -3,6 +3,7 @@ import re
 import shutil
 import string
 import sys
+import tempfile
 from pathlib import Path
 
 import nltk
@@ -55,7 +56,7 @@ def calcular_vectores_y_similitudes(
         if progress_callback is not None:
             progress_callback(progreso, mensaje)
 
-    def limpiar_salida(ruta: str) -> None:
+    def limpiar_salida(ruta: str | Path) -> None:
         if os.path.exists(ruta):
             shutil.rmtree(ruta)
 
@@ -77,9 +78,18 @@ def calcular_vectores_y_similitudes(
         ):
             os.environ["JAVA_HOME"] = str(candidato)
 
-    temp_pesos = f"{carpeta_pesos}.__tmp__"
-    temp_similitudes = f"{carpeta_similitudes}.__tmp__"
-    for ruta in [carpeta_pesos, carpeta_similitudes, temp_pesos, temp_similitudes]:
+    # Spark escribe primero en una carpeta temporal fuera del proyecto. Así
+    # Finder/macOS no puede introducir .DS_Store o ._DS_Store en la salida
+    # intermedia mientras Hadoop intenta hacer el commit de los CSV.
+    temp_root = Path(tempfile.mkdtemp(prefix="recomendador-spark-"))
+    temp_pesos = temp_root / "vectores_pesos"
+    temp_similitudes = temp_root / "similitudes"
+    for ruta in [
+        carpeta_pesos,
+        carpeta_similitudes,
+        f"{carpeta_pesos}.__tmp__",
+        f"{carpeta_similitudes}.__tmp__",
+    ]:
         limpiar_salida(ruta)
 
     configurar_java()
@@ -105,6 +115,7 @@ def calcular_vectores_y_similitudes(
             str(min(64, max(8, (os.cpu_count() or 2) * 2))),
         )
         .config("spark.python.worker.reuse", "true")
+        .config("spark.hadoop.mapreduce.fileoutputcommitter.algorithm.version", "2")
         .config("spark.pyspark.python", sys.executable)
         .config("spark.pyspark.driver.python", sys.executable)
         .getOrCreate()
@@ -203,7 +214,9 @@ def calcular_vectores_y_similitudes(
                 F.col("top.peso").alias("peso"),
             )
         )
-        df_pesos.coalesce(1).write.mode("overwrite").csv(temp_pesos, header=True)
+        df_pesos.coalesce(1).write.mode("overwrite").csv(
+            str(temp_pesos), header=True
+        )
         reportar(70, "Pesos guardados. Calculando similitud coseno...")
 
         # 4. Calcular matriz de similitudes (similitud coseno = producto punto)
@@ -226,7 +239,7 @@ def calcular_vectores_y_similitudes(
         total_pares = total_libros * (total_libros - 1)
         reportar(88, f"Se calcularon {total_pares} pares. Guardando la matriz...")
         sims.coalesce(1).write.mode("overwrite").csv(
-            temp_similitudes, header=True
+            str(temp_similitudes), header=True
         )
 
         os.replace(temp_pesos, carpeta_pesos)
@@ -247,8 +260,4 @@ def calcular_vectores_y_similitudes(
             spark.stop()
         except Exception:
             pass
-        try:
-            limpiar_salida(temp_pesos)
-            limpiar_salida(temp_similitudes)
-        except OSError:
-            pass
+        shutil.rmtree(temp_root, ignore_errors=True)
