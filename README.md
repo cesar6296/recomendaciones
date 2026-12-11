@@ -104,7 +104,7 @@ También se debe montar un disco persistente en `/data`. El proveedor asignará 
 En `frontend/index.html`, sustituye la URL vacía por la URL pública del backend:
 
 ```javascript
-window.RECOMMENDER_API_URL = "https://TU-BACKEND.example.com";
+window.RECOMMENDER_API_URL = "https://recomendaciones-9ppv.onrender.com";
 ```
 
 El flujo recomendado es: publicar `frontend/` en Vercel y publicar este `Dockerfile` en un servicio de contenedores con Java, PySpark y disco persistente. La aplicación Streamlit (`app.py`) permanece separada y sin cambios.
