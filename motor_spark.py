@@ -111,9 +111,7 @@ def calcular_vectores_y_similitudes(
     )
     spark.sparkContext.setLogLevel("WARN")
 
-    libros = None
     vectores = None
-    sims = None
     try:
         ruta_libros = Path(carpeta_libros).resolve()
         patron_libros = f"{ruta_libros.as_uri()}/*.txt"
@@ -126,7 +124,6 @@ def calcular_vectores_y_similitudes(
             .withColumn("doc", F.regexp_extract("ruta", r"([^/]+)\.txt$", 1))
             .select("doc", "texto")
             .where(F.length(F.trim("texto")) > 0)
-            .persist(StorageLevel.MEMORY_AND_DISK)
         )
 
         total_libros = libros.count()
@@ -222,10 +219,11 @@ def calcular_vectores_y_similitudes(
             .filter("libro_a != libro_b")
             .withColumn("similitud", coseno("vec_a", "vec_b"))
             .select("libro_a", "libro_b", "similitud")
-            .persist(StorageLevel.MEMORY_AND_DISK)
         )
 
-        total_pares = sims.count()
+        # Cada libro se compara con los demás; no hace falta materializar la
+        # matriz completa en memoria solo para contarla antes de escribirla.
+        total_pares = total_libros * (total_libros - 1)
         reportar(88, f"Se calcularon {total_pares} pares. Guardando la matriz...")
         sims.coalesce(1).write.mode("overwrite").csv(
             temp_similitudes, header=True

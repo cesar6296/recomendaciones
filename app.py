@@ -238,7 +238,7 @@ with col2:
                     )
             except Exception as e:
                 st.error(
-                    f"No se pudo ejecutar PySpark en este entorno (requiere Java 17/21 en local): {e}"
+                    f"No se pudo ejecutar PySpark localmente. Detalle: {e}"
                 )
 
 col3, col4 = st.columns(2, gap="large")
