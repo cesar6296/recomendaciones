@@ -65,8 +65,16 @@ def calcular_vectores_y_similitudes(
         java = shutil.which("java")
         if java is None:
             return
-        candidato = Path(java).resolve().parent.parent
-        if (candidato / "bin" / "java").exists():
+        # No convertir `/usr/bin/java` en JAVA_HOME=/usr: en macOS puede ser
+        # un lanzador del sistema y Spark funciona mejor usando `java` del PATH.
+        candidato = Path(os.path.realpath(java)).parent.parent
+        if (
+            (candidato / "release").exists()
+            and (
+                (candidato / "bin" / "java").exists()
+                or (candidato / "bin" / "java.exe").exists()
+            )
+        ):
             os.environ["JAVA_HOME"] = str(candidato)
 
     temp_pesos = f"{carpeta_pesos}.__tmp__"
@@ -76,27 +84,49 @@ def calcular_vectores_y_similitudes(
 
     configurar_java()
     reportar(5, "Iniciando Spark y leyendo los libros...")
+    # Evita que Spark se quede esperando una resolución de hostname local,
+    # especialmente en macOS y Windows cuando se ejecuta fuera de un clúster.
+    os.environ.setdefault("SPARK_LOCAL_IP", "127.0.0.1")
+    os.environ.setdefault("SPARK_LOCAL_HOSTNAME", "localhost")
     os.environ["PYSPARK_PYTHON"] = sys.executable
     os.environ["PYSPARK_DRIVER_PYTHON"] = sys.executable
 
     spark = (
         SparkSession.builder.appName("RecomendadorLibros")
         .master("local[*]")
+        .config("spark.driver.host", "127.0.0.1")
+        .config("spark.driver.bindAddress", "127.0.0.1")
+        .config(
+            "spark.sql.shuffle.partitions",
+            str(min(64, max(8, (os.cpu_count() or 2) * 2))),
+        )
+        .config(
+            "spark.default.parallelism",
+            str(min(64, max(8, (os.cpu_count() or 2) * 2))),
+        )
+        .config("spark.python.worker.reuse", "true")
         .config("spark.pyspark.python", sys.executable)
         .config("spark.pyspark.driver.python", sys.executable)
         .getOrCreate()
     )
     spark.sparkContext.setLogLevel("WARN")
 
+    libros = None
     vectores = None
     sims = None
     try:
-        rdd = spark.sparkContext.wholeTextFiles(f"{carpeta_libros}/*.txt")
+        ruta_libros = Path(carpeta_libros).resolve()
+        patron_libros = f"{ruta_libros.as_uri()}/*.txt"
+        min_particiones = min(32, max(4, os.cpu_count() or 2))
+        rdd = spark.sparkContext.wholeTextFiles(
+            patron_libros, minPartitions=min_particiones
+        )
         libros = (
             rdd.toDF(["ruta", "texto"])
             .withColumn("doc", F.regexp_extract("ruta", r"([^/]+)\.txt$", 1))
             .select("doc", "texto")
             .where(F.length(F.trim("texto")) > 0)
+            .persist(StorageLevel.MEMORY_AND_DISK)
         )
 
         total_libros = libros.count()
@@ -207,6 +237,8 @@ def calcular_vectores_y_similitudes(
 
         return total_libros, total_pares
     finally:
+        if libros is not None:
+            libros.unpersist()
         if vectores is not None:
             vectores.unpersist()
         if sims is not None:

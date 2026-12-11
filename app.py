@@ -80,6 +80,14 @@ def contar_libros_en_similitudes(carpeta: str | Path = SIMILARITIES_DIR) -> int:
     return df["libro_a"].nunique() if "libro_a" in df.columns else 0
 
 
+def borrar_resultados() -> None:
+    """Elimina los resultados calculados para obligar a ejecutar el paso 2."""
+    for carpeta in [WEIGHTS_DIR, SIMILARITIES_DIR]:
+        if carpeta.exists():
+            shutil.rmtree(carpeta)
+        carpeta.mkdir(parents=True, exist_ok=True)
+
+
 st.markdown(
     """
     <h1 style="color: black; margin-bottom: 0;">
@@ -104,6 +112,8 @@ st.markdown(
 
 libros_disponibles = obtener_libros_descargados()
 libros_procesados = contar_libros_en_similitudes()
+pesos_listos = bool(list(WEIGHTS_DIR.glob("*.csv")))
+similitudes_listas = bool(list(SIMILARITIES_DIR.glob("*.csv")))
 
 m1, m2, m3 = st.columns(3)
 m1.metric("Libros en disco (Books)", len(libros_disponibles))
@@ -138,6 +148,7 @@ with col1:
         b1, b2 = st.columns(2)
         with b1:
             if st.button("📥 Descargar libros", use_container_width=True):
+                libros_antes = set(libros_disponibles)
                 posiciones = list(range(1, int(n_descarga) + 1))
                 barra = st.progress(0, text="Obteniendo lista del Top 100...")
                 links, titles = programa.get_links(n=posiciones)
@@ -147,13 +158,32 @@ with col1:
                 else:
                     BOOKS_DIR.mkdir(parents=True, exist_ok=True)
                     total = len(links)
+                    correctos = 0
+                    fallos = []
                     for i, (url, nombre) in enumerate(zip(links, titles), start=1):
                         barra.progress(
                             i / total,
                             text=f"Descargando {i} de {total}: {nombre}",
                         )
-                        programa.download_file(url, nombre, str(BOOKS_DIR))
-                    st.success(f"¡Listo! Se procesaron {total} libros en Books.")
+                        ok, detalle = programa.download_file(url, nombre, str(BOOKS_DIR))
+                        if ok:
+                            correctos += 1
+                        else:
+                            fallos.append(f"{nombre}: {detalle}")
+
+                    libros_despues = set(obtener_libros_descargados())
+                    if libros_despues != libros_antes:
+                        borrar_resultados()
+                        pesos_listos = False
+                        similitudes_listas = False
+
+                    if fallos:
+                        st.warning(
+                            f"Se procesaron {correctos} de {total} libros. "
+                            f"Fallaron {len(fallos)}; puedes volver a intentar la descarga."
+                        )
+                    else:
+                        st.success(f"¡Listo! Se procesaron {correctos} libros en Books.")
                     st.rerun()
         with b2:
             if st.button("🗑️ Limpiar libros", use_container_width=True):
@@ -161,6 +191,8 @@ with col1:
                     if carpeta.exists():
                         shutil.rmtree(carpeta)
                     carpeta.mkdir(parents=True, exist_ok=True)
+                pesos_listos = False
+                similitudes_listas = False
                 st.warning("Carpetas Books, vectores_pesos y similitudes vaciadas.")
                 st.rerun()
 
@@ -180,15 +212,26 @@ with col2:
             try:
                 import motor_spark
 
-                with st.spinner("Ejecutando TF-IDF y similitud coseno..."):
-                    total_libros, total_pares = motor_spark.calcular_vectores_y_similitudes(
-                        carpeta_libros=str(BOOKS_DIR),
-                        carpeta_pesos=str(WEIGHTS_DIR),
-                        carpeta_similitudes=str(SIMILARITIES_DIR),
+                barra_matriz = st.progress(0, text="Iniciando PySpark...")
+
+                def actualizar_progreso(progreso: int, mensaje: str) -> None:
+                    barra_matriz.progress(
+                        max(0, min(100, int(progreso))), text=mensaje
                     )
+
+                total_libros, total_pares = motor_spark.calcular_vectores_y_similitudes(
+                    carpeta_libros=str(BOOKS_DIR),
+                    carpeta_pesos=str(WEIGHTS_DIR),
+                    carpeta_similitudes=str(SIMILARITIES_DIR),
+                    progress_callback=actualizar_progreso,
+                )
                 if total_libros == 0:
+                    barra_matriz.empty()
                     st.warning("No hay archivos .txt en Books. Descarga algunos primero.")
                 else:
+                    barra_matriz.progress(100, text="Cálculo terminado.")
+                    pesos_listos = True
+                    similitudes_listas = total_pares > 0
                     st.success(
                         f"¡Cálculo completado! {total_libros} libros procesados "
                         f"({total_pares} pares guardados en disco)."
@@ -206,6 +249,8 @@ with col3:
         st.subheader("3. Palabras más representativas")
         if not libros_disponibles:
             st.info("No hay libros descargados en Books todavía")
+        elif not pesos_listos:
+            st.info("Ejecuta primero el **Paso 2** para habilitar esta sección.")
         else:
             c3_a, c3_b = st.columns([3, 1])
             with c3_a:
@@ -251,6 +296,8 @@ with col4:
         st.subheader("4. Recomendar libros similares")
         if not libros_disponibles:
             st.info("No hay libros descargados en Books todavía")
+        elif not similitudes_listas:
+            st.info("Ejecuta primero el **Paso 2** para habilitar esta sección.")
         else:
             c4_a, c4_b = st.columns([3, 1])
             with c4_a:

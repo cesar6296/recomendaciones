@@ -19,7 +19,9 @@ def get_links(n: int | list[int] = -1) -> tuple[list[str], list[str]]:
     if n == -1:
         posiciones = None
     elif isinstance(n, int):
-        posiciones = [n]
+        if n < 1:
+            raise ValueError("La cantidad solicitada debe ser mayor que cero.")
+        posiciones = list(range(1, n + 1))
     else:
         posiciones = list(n)
 
@@ -51,9 +53,10 @@ def get_links(n: int | list[int] = -1) -> tuple[list[str], list[str]]:
             raise ValueError("No se encontró la lista de libros del Top 100.")
 
         items = lista_libros.find_all("li")
-        if len(items) < 100:
+        cantidad_requerida = 100 if posiciones is None else max(posiciones, default=0)
+        if len(items) < cantidad_requerida:
             raise ValueError(
-                f"La página no contiene 100 libros; solo se encontraron {len(items)}."
+                f"La página no contiene las posiciones solicitadas; solo se encontraron {len(items)} libros."
             )
 
         links: list[str] = []
@@ -122,40 +125,51 @@ def download_file(
         print(f"  -> {mensaje.capitalize()}: {name}")
         return True, mensaje
 
-    response = None
-    try:
-        time.sleep(0.3)
-        response = requests.get(
-            url,
-            headers={"User-Agent": USER_AGENT},
-            stream=True,
-            timeout=30,
-        )
-        response.raise_for_status()
+    ultimo_error: Exception | None = None
+    for intento in range(1, 4):
+        response = None
+        try:
+            if intento > 1:
+                time.sleep(0.5 * intento)
+            else:
+                time.sleep(0.3)
 
-        content_type = response.headers.get("Content-Type", "").lower()
-        if "html" in content_type:
-            raise ValueError(f"la respuesta fue HTML ({content_type})")
+            response = requests.get(
+                url,
+                headers={"User-Agent": USER_AGENT},
+                stream=True,
+                timeout=(15, 60),
+            )
+            response.raise_for_status()
 
-        with ruta_temporal.open("wb") as archivo:
-            for fragmento in response.iter_content(chunk_size=16 * 1024):
-                if fragmento:
-                    archivo.write(fragmento)
+            content_type = response.headers.get("Content-Type", "").lower()
+            if "html" in content_type:
+                raise ValueError(f"la respuesta fue HTML ({content_type})")
 
-        if not _es_txt_valido(ruta_temporal):
-            raise ValueError("el archivo descargado está vacío, incompleto o no es TXT")
+            with ruta_temporal.open("wb") as archivo:
+                for fragmento in response.iter_content(chunk_size=16 * 1024):
+                    if fragmento:
+                        archivo.write(fragmento)
 
-        os.replace(ruta_temporal, ruta_archivo)
-        print(f"  -> Descargado correctamente: {name}")
-        return True, "descargado correctamente"
-    except (OSError, ValueError, requests.exceptions.RequestException) as exc:
-        if ruta_temporal.exists():
-            ruta_temporal.unlink()
-        print(f"  -> Error al descargar {name}: {exc}")
-        return False, str(exc)
-    finally:
-        if response is not None:
-            response.close()
+            if not _es_txt_valido(ruta_temporal):
+                raise ValueError("el archivo descargado está vacío, incompleto o no es TXT")
+
+            os.replace(ruta_temporal, ruta_archivo)
+            print(f"  -> Descargado correctamente: {name}")
+            return True, "descargado correctamente"
+        except (OSError, ValueError, requests.exceptions.RequestException) as exc:
+            ultimo_error = exc
+            if ruta_temporal.exists():
+                ruta_temporal.unlink()
+            if intento < 3:
+                print(f"  -> Reintento {intento}/2 para {name}: {exc}")
+        finally:
+            if response is not None:
+                response.close()
+
+    detalle = str(ultimo_error or "error desconocido")
+    print(f"  -> Error al descargar {name}: {detalle}")
+    return False, detalle
 
 
 def store_files(links: list[str], names: list[str], directory: str = "Books/"):
