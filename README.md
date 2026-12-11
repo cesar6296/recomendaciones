@@ -61,3 +61,50 @@ streamlit run app.py
 ```
 
 Después solo abre en su navegador: **http://localhost:8501**
+
+---
+
+## Despliegue del servidor Flask + PySpark
+
+La carpeta `frontend/` se puede publicar en Vercel, pero el procesamiento de PySpark debe ejecutarse en un servidor con Java 17 y almacenamiento persistente. El backend ya incluye un `Dockerfile` preparado para ese propósito.
+
+### Probar el servidor con Docker en local
+
+Desde la carpeta del proyecto:
+
+```bash
+docker build -t recomendador-backend .
+docker run --rm \
+  -p 5000:5000 \
+  -e FRONTEND_ORIGIN=http://localhost:5000 \
+  -v recomendador-data:/data \
+  recomendador-backend
+```
+
+Después se puede comprobar el servicio en:
+
+- Página: `http://localhost:5000`
+- Salud del backend: `http://localhost:5000/api/health`
+
+El volumen `recomendador-data` conserva `Books/`, `vectores_pesos/` y `similitudes/` aunque el contenedor se reinicie.
+
+### Variables del servidor
+
+En el proveedor donde se despliegue el contenedor, configura:
+
+```text
+RECOMMENDER_DATA_DIR=/data
+FRONTEND_ORIGIN=https://recomendacionesuziel.vercel.app
+```
+
+También se debe montar un disco persistente en `/data`. El proveedor asignará automáticamente `PORT`; el servidor ya escucha en `0.0.0.0` para aceptar conexiones externas.
+
+### Conectar el frontend de Vercel
+
+En `frontend/index.html`, sustituye la URL vacía por la URL pública del backend:
+
+```javascript
+window.RECOMMENDER_API_URL = "https://TU-BACKEND.example.com";
+```
+
+El flujo recomendado es: publicar `frontend/` en Vercel y publicar este `Dockerfile` en un servicio de contenedores con Java, PySpark y disco persistente. La aplicación Streamlit (`app.py`) permanece separada y sin cambios.

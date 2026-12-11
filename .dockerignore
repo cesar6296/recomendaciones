@@ -1,0 +1,14 @@
+.git
+.gitignore
+.venv
+__pycache__
+*.pyc
+.streamlit
+.ipynb_checkpoints
+Books
+vectores_pesos
+similitudes
+*.ipynb
+README.md
+packages.txt
+requirements.txt

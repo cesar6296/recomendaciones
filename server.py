@@ -12,9 +12,10 @@ import programa
 
 ROOT = Path(__file__).resolve().parent
 FRONTEND_DIR = ROOT / "frontend"
-BOOKS_DIR = ROOT / "Books"
-WEIGHTS_DIR = ROOT / "vectores_pesos"
-SIMILARITIES_DIR = ROOT / "similitudes"
+DATA_DIR = Path(os.environ.get("RECOMMENDER_DATA_DIR", str(ROOT))).resolve()
+BOOKS_DIR = DATA_DIR / "Books"
+WEIGHTS_DIR = DATA_DIR / "vectores_pesos"
+SIMILARITIES_DIR = DATA_DIR / "similitudes"
 
 app = Flask(__name__, static_folder=str(FRONTEND_DIR), static_url_path="")
 
@@ -441,4 +442,8 @@ def recommendations():
 
 if __name__ == "__main__":
     _configure_java()
-    app.run(host="127.0.0.1", port=int(os.environ.get("PORT", "5000")), debug=False)
+    app.run(
+        host=os.environ.get("HOST", "0.0.0.0"),
+        port=int(os.environ.get("PORT", "5000")),
+        debug=False,
+    )
