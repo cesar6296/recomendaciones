@@ -35,6 +35,7 @@ def calcular_vectores_y_similitudes(
     carpeta_pesos: str = "vectores_pesos",
     carpeta_similitudes: str = "similitudes",
     top_palabras_por_libro: int = 50,
+    progress_callback=None,
 ) -> tuple[int, int]:
     """Calcula en PySpark los vectores de pesos TF-IDF y la matriz de similitudes.
 
@@ -50,6 +51,10 @@ def calcular_vectores_y_similitudes(
     tuple[int, int]
         (cantidad de libros procesados, cantidad de pares de similitud guardados)
     """
+    def reportar(progreso: int, mensaje: str) -> None:
+        if progress_callback is not None:
+            progress_callback(progreso, mensaje)
+
     def limpiar_salida(ruta: str) -> None:
         if os.path.exists(ruta):
             shutil.rmtree(ruta)
@@ -70,6 +75,7 @@ def calcular_vectores_y_similitudes(
         limpiar_salida(ruta)
 
     configurar_java()
+    reportar(5, "Iniciando Spark y leyendo los libros...")
     os.environ["PYSPARK_PYTHON"] = sys.executable
     os.environ["PYSPARK_DRIVER_PYTHON"] = sys.executable
 
@@ -96,6 +102,7 @@ def calcular_vectores_y_similitudes(
         total_libros = libros.count()
         if total_libros == 0:
             return 0, 0
+        reportar(15, f"Se encontraron {total_libros} libros. Limpiando el texto...")
 
         # 1. Quitar encabezado y pie de licencia de Gutenberg
         patron_gutenberg = (
@@ -117,6 +124,7 @@ def calcular_vectores_y_similitudes(
 
         # 3. Pipeline TF-IDF con stopwords de NLTK
         lista_stopwords = obtener_stopwords_ingles()
+        reportar(25, "Eliminando puntuación y stopwords en inglés...")
         tokenizer = RegexTokenizer(
             inputCol="texto", outputCol="tokens", pattern=r"\s+", minTokenLength=3
         )
@@ -134,6 +142,7 @@ def calcular_vectores_y_similitudes(
         vectores = modelo.transform(libros_limpios).select("doc", "vec").persist(
             StorageLevel.MEMORY_AND_DISK
         )
+        reportar(55, "Vectores TF-IDF calculados. Guardando pesos...")
 
         # Vocabulario aprendido por CountVectorizer para extraer palabras representativas
         vocabulario = modelo.stages[2].vocabulary
@@ -168,6 +177,7 @@ def calcular_vectores_y_similitudes(
             )
         )
         df_pesos.coalesce(1).write.mode("overwrite").csv(temp_pesos, header=True)
+        reportar(70, "Pesos guardados. Calculando similitud coseno...")
 
         # 4. Calcular matriz de similitudes (similitud coseno = producto punto)
         @F.udf(FloatType())
@@ -186,12 +196,14 @@ def calcular_vectores_y_similitudes(
         )
 
         total_pares = sims.count()
+        reportar(88, f"Se calcularon {total_pares} pares. Guardando la matriz...")
         sims.coalesce(1).write.mode("overwrite").csv(
             temp_similitudes, header=True
         )
 
         os.replace(temp_pesos, carpeta_pesos)
         os.replace(temp_similitudes, carpeta_similitudes)
+        reportar(98, "Matriz de similitudes guardada correctamente.")
 
         return total_libros, total_pares
     finally:
