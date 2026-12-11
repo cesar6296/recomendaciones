@@ -77,6 +77,8 @@ Set-ExecutionPolicy -Scope Process Bypass
 
 El script funciona sin activar manualmente el entorno virtual y utiliza el Python de `.venv` para instalar dependencias y ejecutar la aplicación.
 
+El código usa rutas compatibles con Windows y crea las salidas temporales de Spark fuera del proyecto. Si una instalación de Windows muestra un mensaje específico sobre `winutils.exe`, configura `HADOOP_HOME` apuntando a una instalación local de Hadoop que contenga `bin\winutils.exe`; es un requisito del entorno de Hadoop, no del proyecto.
+
 En ambos sistemas, después de iniciar la aplicación abre:
 
 **http://localhost:8501**

@@ -12,6 +12,14 @@ USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 )
+NOMBRES_RESERVADOS_WINDOWS = {
+    "CON",
+    "PRN",
+    "AUX",
+    "NUL",
+    *{f"COM{i}" for i in range(1, 10)},
+    *{f"LPT{i}" for i in range(1, 10)},
+}
 
 
 def get_links(n: int | list[int] = -1) -> tuple[list[str], list[str]]:
@@ -78,7 +86,10 @@ def get_links(n: int | list[int] = -1) -> tuple[list[str], list[str]]:
             book_id = match_id.group(1)
             nombre_archivo = titulo_crudo.split("(", 1)[0].strip()
             nombre_archivo = re.sub(r'[<>:"/\\|?*]', "", nombre_archivo)
-            nombre_archivo = re.sub(r"\s+", " ", nombre_archivo).strip()
+            nombre_archivo = re.sub(r"\s+", " ", nombre_archivo).strip(" .")
+            nombre_windows = nombre_archivo.split(".", 1)[0].upper()
+            if nombre_windows in NOMBRES_RESERVADOS_WINDOWS:
+                nombre_archivo = f"Gutenberg_Book_{book_id}"
             nombre_archivo = nombre_archivo or f"Gutenberg_Book_{book_id}"
 
             links.append(

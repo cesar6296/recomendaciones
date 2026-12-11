@@ -21,6 +21,10 @@ if (-not (Test-Path $venvPython)) {
     }
 }
 
+if (-not (Test-Path $venvPython)) {
+    throw "No se pudo crear el entorno virtual. Instala Python 3.11 o 3.12 y vuelve a intentarlo."
+}
+
 & $venvPython -m pip install --upgrade pip
 & $venvPython -m pip install -r (Join-Path $PSScriptRoot "requirements.txt")
 & $venvPython -c "import nltk; nltk.download('stopwords', quiet=True)"
