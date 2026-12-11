@@ -49,7 +49,7 @@ Profe, agregué el archivo `packages.txt` para que **Streamlit Cloud** instale a
 
 ## Profe, pasos para correrlo en local (macOS, Linux o Windows)
 
-Esta es la forma recomendada para probar los 100 libros sin depender de Vercel ni de otro servidor. Se necesita:
+Esta es la forma recomendada para probar los 100 libros en local. Se necesita:
 
 - Python 3.11 o 3.12.
 - Java 17 o 21 agregado al `PATH`.
@@ -85,47 +85,13 @@ El Paso 1 permite solicitar de 1 a 100 libros. Después de descargar, ejecuta el
 
 ---
 
-## Despliegue del servidor Flask + PySpark
+## Archivos principales
 
-La carpeta `frontend/` se puede publicar en Vercel, pero el procesamiento de PySpark debe ejecutarse en un servidor con Java 17 y almacenamiento persistente. El backend ya incluye un `Dockerfile` preparado para ese propósito.
+- `app.py`: aplicación web de Streamlit y los cuatro pasos del proyecto.
+- `programa.py`: consulta el Top 100 de Gutenberg y descarga los archivos `.txt`.
+- `motor_spark.py`: procesa los libros con PySpark, TF-IDF y similitud coseno.
+- `requirements.txt`: dependencias de Python para Streamlit y el procesamiento.
+- `packages.txt`: Java que Streamlit Cloud instala para ejecutar PySpark.
+- `run_local_mac_linux.sh` y `run_local_windows.ps1`: lanzadores para ejecutar el proyecto en local.
 
-### Probar el servidor con Docker en local
-
-Desde la carpeta del proyecto:
-
-```bash
-docker build -t recomendador-backend .
-docker run --rm \
-  -p 5000:5000 \
-  -e FRONTEND_ORIGIN=http://localhost:5000 \
-  -v recomendador-data:/data \
-  recomendador-backend
-```
-
-Después se puede comprobar el servicio en:
-
-- Página: `http://localhost:5000`
-- Salud del backend: `http://localhost:5000/api/health`
-
-El volumen `recomendador-data` conserva `Books/`, `vectores_pesos/` y `similitudes/` aunque el contenedor se reinicie.
-
-### Variables del servidor
-
-En el proveedor donde se despliegue el contenedor, configura:
-
-```text
-RECOMMENDER_DATA_DIR=/data
-FRONTEND_ORIGIN=https://recomendacionesuziel.vercel.app
-```
-
-También se debe montar un disco persistente en `/data`. El proveedor asignará automáticamente `PORT`; el servidor ya escucha en `0.0.0.0` para aceptar conexiones externas.
-
-### Conectar el frontend de Vercel
-
-En `frontend/index.html`, sustituye la URL vacía por la URL pública del backend:
-
-```javascript
-window.RECOMMENDER_API_URL = "https://recomendaciones-9ppv.onrender.com";
-```
-
-El flujo recomendado es: publicar `frontend/` en Vercel y publicar este `Dockerfile` en un servicio de contenedores con Java, PySpark y disco persistente. La aplicación Streamlit (`app.py`) permanece separada y sin cambios.
+La aplicación se abre directamente con Streamlit en `http://localhost:8501`.

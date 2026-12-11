@@ -12,7 +12,10 @@ if (-not (Get-Command java -ErrorAction SilentlyContinue)) {
 $venvPython = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
 if (-not (Test-Path $venvPython)) {
     if (Get-Command py -ErrorAction SilentlyContinue) {
-        py -3 -m venv (Join-Path $PSScriptRoot ".venv")
+        py -3.12 -m venv (Join-Path $PSScriptRoot ".venv")
+        if ($LASTEXITCODE -ne 0) {
+            py -3.11 -m venv (Join-Path $PSScriptRoot ".venv")
+        }
     } else {
         python -m venv (Join-Path $PSScriptRoot ".venv")
     }
