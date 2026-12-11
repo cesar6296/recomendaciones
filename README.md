@@ -47,20 +47,41 @@ Profe, agregué el archivo `packages.txt` para que **Streamlit Cloud** instale a
 
 ---
 
-## Profe, aquí están los pasos para correrlo en local (Mac)
+## Profe, pasos para correrlo en local (macOS, Linux o Windows)
 
-Necesita **Python 3.11 o 3.12** y **Java 17 o 21** instalado. En la terminal, dentro de la carpeta del proyecto:
+Esta es la forma recomendada para probar los 100 libros sin depender de Vercel ni de otro servidor. Se necesita:
+
+- Python 3.11 o 3.12.
+- Java 17 o 21 agregado al `PATH`.
+- Internet para consultar Gutenberg y descargar los libros.
+- Preferentemente 8 GB de RAM o más para calcular la matriz de 100 libros.
+
+### macOS o Linux
+
+Abre una terminal dentro de la carpeta del proyecto y ejecuta:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install --upgrade pip
-pip install -r requirements.txt
-export JAVA_HOME=$(/usr/libexec/java_home -v 17)
-streamlit run app.py
+bash run_local_mac_linux.sh
 ```
 
-Después solo abre en su navegador: **http://localhost:8501**
+El script crea `.venv`, instala `requirements.txt`, descarga las stopwords de NLTK y abre Streamlit.
+
+### Windows PowerShell
+
+Abre PowerShell dentro de la carpeta del proyecto y ejecuta:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\run_local_windows.ps1
+```
+
+El script funciona sin activar manualmente el entorno virtual y utiliza el Python de `.venv` para instalar dependencias y ejecutar la aplicación.
+
+En ambos sistemas, después de iniciar la aplicación abre:
+
+**http://localhost:8501**
+
+El Paso 1 permite solicitar de 1 a 100 libros. Después de descargar, ejecuta el Paso 2 para crear `vectores_pesos/` y `similitudes/`; finalmente utiliza los pasos 3 y 4. Las carpetas de datos se resuelven con base en la ubicación de `app.py`, así que no es necesario iniciar la terminal desde otra ruta específica.
 
 ---
 

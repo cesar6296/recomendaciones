@@ -1,10 +1,16 @@
-import glob
-import os
 import shutil
+from pathlib import Path
+
 import streamlit as st
 import pandas as pd
 
 import programa
+
+
+PROJECT_DIR = Path(__file__).resolve().parent
+BOOKS_DIR = PROJECT_DIR / "Books"
+WEIGHTS_DIR = PROJECT_DIR / "vectores_pesos"
+SIMILARITIES_DIR = PROJECT_DIR / "similitudes"
 
 st.set_page_config(
     page_title="Recomendador  de Libros de Cesar Uziel Lopez Ayon",
@@ -27,21 +33,14 @@ st.markdown(
 )
 
 
-def obtener_libros_descargados(carpeta: str = "Books") -> list[str]:
-    if not os.path.exists(carpeta):
-        return []
-    archivos = [
-        os.path.splitext(f)[0]
-        for f in os.listdir(carpeta)
-        if f.endswith(".txt")
-    ]
-    return sorted(archivos)
+def obtener_libros_descargados(carpeta: str | Path = BOOKS_DIR) -> list[str]:
+    return sorted(path.stem for path in Path(carpeta).glob("*.txt"))
 
 
 def leer_palabras_representativas(
-    titulo: str, n_palabras: int, carpeta_pesos: str = "vectores_pesos"
+    titulo: str, n_palabras: int, carpeta_pesos: str | Path = WEIGHTS_DIR
 ) -> pd.DataFrame | None:
-    archivos = glob.glob(os.path.join(carpeta_pesos, "*.csv"))
+    archivos = sorted(Path(carpeta_pesos).glob("*.csv"))
     if not archivos:
         return None
     df = pd.read_csv(archivos[0])
@@ -50,9 +49,9 @@ def leer_palabras_representativas(
 
 
 def leer_recomendaciones(
-    titulo: str, n_libros: int, carpeta_similitudes: str = "similitudes"
+    titulo: str, n_libros: int, carpeta_similitudes: str | Path = SIMILARITIES_DIR
 ) -> pd.DataFrame | None:
-    archivos = glob.glob(os.path.join(carpeta_similitudes, "*.csv"))
+    archivos = sorted(Path(carpeta_similitudes).glob("*.csv"))
     if not archivos:
         return None
     df = pd.read_csv(archivos[0])
@@ -66,15 +65,15 @@ def leer_recomendaciones(
     return recs
 
 
-def contar_filas_csv(carpeta: str) -> int:
-    archivos = glob.glob(os.path.join(carpeta, "*.csv"))
+def contar_filas_csv(carpeta: str | Path) -> int:
+    archivos = sorted(Path(carpeta).glob("*.csv"))
     if not archivos:
         return 0
     return len(pd.read_csv(archivos[0]))
 
 
-def contar_libros_en_similitudes(carpeta: str = "similitudes") -> int:
-    archivos = glob.glob(os.path.join(carpeta, "*.csv"))
+def contar_libros_en_similitudes(carpeta: str | Path = SIMILARITIES_DIR) -> int:
+    archivos = sorted(Path(carpeta).glob("*.csv"))
     if not archivos:
         return 0
     df = pd.read_csv(archivos[0])
@@ -108,8 +107,8 @@ libros_procesados = contar_libros_en_similitudes()
 
 m1, m2, m3 = st.columns(3)
 m1.metric("Libros en disco (Books)", len(libros_disponibles))
-m2.metric("Registros de pesos TF-IDF", contar_filas_csv("vectores_pesos"))
-m3.metric("Pares de similitud", contar_filas_csv("similitudes"))
+m2.metric("Registros de pesos TF-IDF", contar_filas_csv(WEIGHTS_DIR))
+m3.metric("Pares de similitud", contar_filas_csv(SIMILARITIES_DIR))
 
 if len(libros_disponibles) > 0 and len(libros_disponibles) != libros_procesados:
     st.warning(
@@ -146,22 +145,22 @@ with col1:
                     barra.empty()
                     st.error("No se pudieron obtener los enlaces de Gutenberg.")
                 else:
-                    os.makedirs("Books", exist_ok=True)
+                    BOOKS_DIR.mkdir(parents=True, exist_ok=True)
                     total = len(links)
                     for i, (url, nombre) in enumerate(zip(links, titles), start=1):
                         barra.progress(
                             i / total,
                             text=f"Descargando {i} de {total}: {nombre}",
                         )
-                        programa.download_file(url, nombre, "Books/")
+                        programa.download_file(url, nombre, str(BOOKS_DIR))
                     st.success(f"¡Listo! Se procesaron {total} libros en Books.")
                     st.rerun()
         with b2:
             if st.button("🗑️ Limpiar libros", use_container_width=True):
-                for carpeta in ["Books", "vectores_pesos", "similitudes"]:
-                    if os.path.exists(carpeta):
+                for carpeta in [BOOKS_DIR, WEIGHTS_DIR, SIMILARITIES_DIR]:
+                    if carpeta.exists():
                         shutil.rmtree(carpeta)
-                        os.makedirs(carpeta, exist_ok=True)
+                    carpeta.mkdir(parents=True, exist_ok=True)
                 st.warning("Carpetas Books, vectores_pesos y similitudes vaciadas.")
                 st.rerun()
 
@@ -182,7 +181,11 @@ with col2:
                 import motor_spark
 
                 with st.spinner("Ejecutando TF-IDF y similitud coseno..."):
-                    total_libros, total_pares = motor_spark.calcular_vectores_y_similitudes()
+                    total_libros, total_pares = motor_spark.calcular_vectores_y_similitudes(
+                        carpeta_libros=str(BOOKS_DIR),
+                        carpeta_pesos=str(WEIGHTS_DIR),
+                        carpeta_similitudes=str(SIMILARITIES_DIR),
+                    )
                 if total_libros == 0:
                     st.warning("No hay archivos .txt en Books. Descarga algunos primero.")
                 else:
