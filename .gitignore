@@ -5,3 +5,7 @@ __pycache__/
 .jupyter/
 .DS_Store
 *.crc
+*.part
+Books/
+vectores_pesos/
+similitudes/

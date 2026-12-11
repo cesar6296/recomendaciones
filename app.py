@@ -81,9 +81,6 @@ def contar_libros_en_similitudes(carpeta: str = "similitudes") -> int:
     return df["libro_a"].nunique() if "libro_a" in df.columns else 0
 
 
-
-
-
 st.markdown(
     """
     <h1 style="color: black; margin-bottom: 0;">
@@ -91,7 +88,7 @@ st.markdown(
         Recomendador de Libros de
     </h1>
     <h1 style="color: #2563EB; margin-top: 0;">
-        Cesar Uziel Lopez Ayon, Jorge Alberto Soto, Luis Fernando Hernadez 
+        Cesar Uziel Lopez Ayon, Jorge Alberto Soto, Luis Fernando Hernadez
     </h1>
     """,
     unsafe_allow_html=True
@@ -173,11 +170,11 @@ with col2:
     with st.container(border=True):
         st.subheader("2. Calcular matriz de similitudes")
         st.write(
-    "Procesa los libros de la carpeta Books mediante PySpark, "
-    "realiza la limpieza del texto con string.punctuation y NLTK, "
-    "calcula los vectores TF-IDF y la similitud coseno entre los libros, "
-    "y almacena los resultados en disco para su posterior consulta."
-      )
+            "Procesa los libros de la carpeta Books mediante PySpark, "
+            "realiza la limpieza del texto con string.punctuation y NLTK, "
+            "calcula los vectores TF-IDF y la similitud coseno entre los libros, "
+            "y almacena los resultados en disco para su posterior consulta."
+        )
         st.write("")
         st.write("")
         if st.button("Calcular matriz", use_container_width=True):

@@ -1,9 +1,7 @@
-pyspark>=4.0.0
-numpy>=1.26.0
-jupyter
-ipykernel
-requests>=2.31.0
-beautifulsoup4>=4.12.0
-streamlit>=1.35.0
-pandas>=2.0.0,<3.0.0
-nltk>=3.8.0
+pyspark==4.3.0
+numpy==2.5.5
+requests==2.34.2
+beautifulsoup4==4.15.0
+streamlit==1.67.0
+pandas==2.3.3
+nltk==3.10.4

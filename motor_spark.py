@@ -1,9 +1,13 @@
 import os
 import re
+import shutil
 import string
 import sys
+from pathlib import Path
+
 import nltk
 from nltk.corpus import stopwords
+from pyspark import StorageLevel
 from pyspark.sql import SparkSession, functions as F
 from pyspark.sql.types import FloatType, ArrayType, StructType, StructField, StringType
 from pyspark.ml import Pipeline
@@ -46,6 +50,26 @@ def calcular_vectores_y_similitudes(
     tuple[int, int]
         (cantidad de libros procesados, cantidad de pares de similitud guardados)
     """
+    def limpiar_salida(ruta: str) -> None:
+        if os.path.exists(ruta):
+            shutil.rmtree(ruta)
+
+    def configurar_java() -> None:
+        if os.environ.get("JAVA_HOME"):
+            return
+        java = shutil.which("java")
+        if java is None:
+            return
+        candidato = Path(java).resolve().parent.parent
+        if (candidato / "bin" / "java").exists():
+            os.environ["JAVA_HOME"] = str(candidato)
+
+    temp_pesos = f"{carpeta_pesos}.__tmp__"
+    temp_similitudes = f"{carpeta_similitudes}.__tmp__"
+    for ruta in [carpeta_pesos, carpeta_similitudes, temp_pesos, temp_similitudes]:
+        limpiar_salida(ruta)
+
+    configurar_java()
     os.environ["PYSPARK_PYTHON"] = sys.executable
     os.environ["PYSPARK_DRIVER_PYTHON"] = sys.executable
 
@@ -58,12 +82,15 @@ def calcular_vectores_y_similitudes(
     )
     spark.sparkContext.setLogLevel("WARN")
 
+    vectores = None
+    sims = None
     try:
         rdd = spark.sparkContext.wholeTextFiles(f"{carpeta_libros}/*.txt")
         libros = (
             rdd.toDF(["ruta", "texto"])
             .withColumn("doc", F.regexp_extract("ruta", r"([^/]+)\.txt$", 1))
             .select("doc", "texto")
+            .where(F.length(F.trim("texto")) > 0)
         )
 
         total_libros = libros.count()
@@ -104,7 +131,9 @@ def calcular_vectores_y_similitudes(
 
         pipeline = Pipeline(stages=[tokenizer, remover, cv, idf, norm])
         modelo = pipeline.fit(libros_limpios)
-        vectores = modelo.transform(libros_limpios).select("doc", "vec").cache()
+        vectores = modelo.transform(libros_limpios).select("doc", "vec").persist(
+            StorageLevel.MEMORY_AND_DISK
+        )
 
         # Vocabulario aprendido por CountVectorizer para extraer palabras representativas
         vocabulario = modelo.stages[2].vocabulary
@@ -138,7 +167,7 @@ def calcular_vectores_y_similitudes(
                 F.col("top.peso").alias("peso"),
             )
         )
-        df_pesos.coalesce(1).write.mode("overwrite").csv(carpeta_pesos, header=True)
+        df_pesos.coalesce(1).write.mode("overwrite").csv(temp_pesos, header=True)
 
         # 4. Calcular matriz de similitudes (similitud coseno = producto punto)
         @F.udf(FloatType())
@@ -153,12 +182,23 @@ def calcular_vectores_y_similitudes(
             .filter("libro_a != libro_b")
             .withColumn("similitud", coseno("vec_a", "vec_b"))
             .select("libro_a", "libro_b", "similitud")
-            .cache()
+            .persist(StorageLevel.MEMORY_AND_DISK)
         )
 
         total_pares = sims.count()
-        sims.coalesce(1).write.mode("overwrite").csv(carpeta_similitudes, header=True)
+        sims.coalesce(1).write.mode("overwrite").csv(
+            temp_similitudes, header=True
+        )
+
+        os.replace(temp_pesos, carpeta_pesos)
+        os.replace(temp_similitudes, carpeta_similitudes)
 
         return total_libros, total_pares
     finally:
+        if vectores is not None:
+            vectores.unpersist()
+        if sims is not None:
+            sims.unpersist()
+        limpiar_salida(temp_pesos)
+        limpiar_salida(temp_similitudes)
         spark.stop()

@@ -1,210 +1,186 @@
 import os
 import re
 import time
-from urllib.parse import urljoin
+from pathlib import Path
+
 import requests
 from bs4 import BeautifulSoup
 
 
-def _items_top100(html: str):
-    """Devuelve los <li> del primer Top 100 EBooks que sí tenga libros.
-
-    Orden de búsqueda: yesterday -> 7 days -> 30 days. Gutenberg a veces deja
-    vacías las listas de ayer y 7 días, así que se usa la primera que tenga libros.
-    Solo acepta listas cuyos enlaces sean de libros (/ebooks/<id>), para no
-    confundirse con la lista de autores.
-    """
-    parser = BeautifulSoup(html, "html.parser")
-    encabezados = parser.find_all(
-        lambda tag: tag.name in ["h2", "h3"]
-        and tag.get_text(strip=True)
-        and "Top 100 EBooks" in tag.get_text()
-    )
-    for encabezado in encabezados:
-        lista = encabezado.find_next("ol")
-        if lista is None:
-            continue
-        items = lista.find_all("li")
-        if not items:
-            continue
-        primer_enlace = items[0].find("a")
-        if primer_enlace is None or not re.search(
-            r"/ebooks/\d+", primer_enlace.get("href", "")
-        ):
-            continue
-        titulo_lista = lista.find_previous(["h2", "h3"])
-        nombre_lista = titulo_lista.get_text(strip=True) if titulo_lista else "?"
-        print(f"Usando lista: {nombre_lista} ({len(items)} libros)")
-        return items
-    return []
+GUTENBERG_TOP_URL = "https://www.gutenberg.org/browse/scores/top"
+USER_AGENT = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+)
 
 
 def get_links(n: int | list[int] = -1) -> tuple[list[str], list[str]]:
-    """Obtiene los URLs y los nombres de los libros del Top 100 de Project Gutenberg.
+    """Obtiene enlaces TXT y nombres del Top 100 actual de Project Gutenberg."""
+    if n == -1:
+        posiciones = None
+    elif isinstance(n, int):
+        posiciones = [n]
+    else:
+        posiciones = list(n)
 
-    Soporta fallback automático a mirror de archivo (Wayback Machine) si Gutenberg
-    está en mantenimiento temporal (503 Service Unavailable) o si su página no
-    trae libros en el Top 100.
-
-    Parameters
-    ----------
-    n : int | list[int], optional
-        Un entero o lista de enteros con las posiciones de los libros deseados (1 a 100).
-        Usa -1 para obtener todos los libros.
-
-    Returns
-    -------
-    links : list[str]
-        Enlaces directos a los archivos TXT de los libros.
-    titles : list[str]
-        Nombres de archivo limpios (.txt).
-    """
-    url_base = "https://www.gutenberg.org/browse/scores/top"
-    url_mirror = "http://web.archive.org/web/20261115112530/https://www.gutenberg.org/browse/scores/top"
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-    }
-
-    url = url_base
-    usando_mirror = False
+    if posiciones is not None and any(posicion < 1 or posicion > 100 for posicion in posiciones):
+        raise ValueError("Las posiciones solicitadas deben estar entre 1 y 100.")
 
     try:
-        response = requests.get(url, headers=headers, timeout=15)
+        response = requests.get(
+            GUTENBERG_TOP_URL,
+            headers={"User-Agent": USER_AGENT},
+            timeout=20,
+        )
         response.raise_for_status()
-    except (requests.exceptions.RequestException, requests.exceptions.HTTPError) as e:
-        print(f"Aviso: Servidor principal de Gutenberg no disponible ({e}). Usando mirror de archivo histórico...")
-        url = url_mirror
-        usando_mirror = True
-        try:
-            response = requests.get(url, headers=headers, timeout=25)
-            response.raise_for_status()
-        except requests.exceptions.RequestException as err_mirror:
-            print(f"Error de conexión con el mirror: {err_mirror}")
-            return [], []
+    except requests.exceptions.RequestException as exc:
+        print(f"Error al consultar el Top 100 de Gutenberg: {exc}")
+        return [], []
 
     try:
-        items = _items_top100(response.text)
+        parser = BeautifulSoup(response.text, "html.parser")
+        encabezado = parser.find(
+            lambda tag: tag.name in ["h2", "h3"]
+            and "Top 100 EBooks" in tag.get_text(" ", strip=True)
+        )
+        if encabezado is None:
+            raise ValueError("No se encontró la sección 'Top 100 EBooks'.")
 
-        # Si Gutenberg respondió pero sin libros en el Top 100, probar el mirror
-        if not items and not usando_mirror:
-            print("Aviso: la página de Gutenberg no trae libros en el Top 100. Usando mirror de archivo histórico...")
-            url = url_mirror
-            usando_mirror = True
-            response = requests.get(url, headers=headers, timeout=25)
-            response.raise_for_status()
-            items = _items_top100(response.text)
+        lista_libros = encabezado.find_next("ol")
+        if lista_libros is None:
+            raise ValueError("No se encontró la lista de libros del Top 100.")
 
-        if not items:
-            raise ValueError("No se encontró ninguna lista del Top 100 EBooks con libros.")
+        items = lista_libros.find_all("li")
+        if len(items) < 100:
+            raise ValueError(
+                f"La página no contiene 100 libros; solo se encontraron {len(items)}."
+            )
 
-        if n == -1:
-            posiciones = None
-        elif isinstance(n, int):
-            posiciones = [n]
-        else:
-            posiciones = list(n)
-
-        links = []
-        titles = []
-
-        for posicion, elemento in enumerate(items, start=1):
+        links: list[str] = []
+        titles: list[str] = []
+        for posicion, elemento in enumerate(items[:100], start=1):
             if posiciones is not None and posicion not in posiciones:
                 continue
 
-            enlace = elemento.find("a")
+            enlace = elemento.find("a", href=True)
             if enlace is None:
                 continue
 
             titulo_crudo = enlace.get_text(strip=True)
-            href = enlace.get("href")
-            if not href:
+            match_id = re.search(r"/ebooks/(\d+)", enlace["href"])
+            if match_id is None:
+                print(f"Aviso: se omitió un libro sin ID de Gutenberg: {titulo_crudo}")
                 continue
 
-            # Extraer ID del libro (ej. /ebooks/84)
-            match_id = re.search(r"/ebooks/(\d+)", href)
-            book_id = match_id.group(1) if match_id else None
-
-            # Limpiar nombre de archivo: quitar "(12345 descargas)" y caracteres inválidos
-            nombre_archivo = titulo_crudo
-            if "(" in nombre_archivo:
-                nombre_archivo = nombre_archivo.split("(")[0].strip()
-
-            caracteres_invalidos = '<>:"/\\|?*'
-            for caracter in caracteres_invalidos:
-                nombre_archivo = nombre_archivo.replace(caracter, "")
+            book_id = match_id.group(1)
+            nombre_archivo = titulo_crudo.split("(", 1)[0].strip()
+            nombre_archivo = re.sub(r'[<>:"/\\|?*]', "", nombre_archivo)
             nombre_archivo = re.sub(r"\s+", " ", nombre_archivo).strip()
+            nombre_archivo = nombre_archivo or f"Gutenberg_Book_{book_id}"
 
-            if not nombre_archivo:
-                nombre_archivo = f"Gutenberg_Book_{book_id or posicion}"
-            nombre_archivo += ".txt"
-
-            print(f"[{posicion}/{len(items)}] {titulo_crudo}")
-
-            # Construir URL directa de descarga
-            if book_id:
-                if usando_mirror:
-                    url_txt = f"http://web.archive.org/web/2026/https://www.gutenberg.org/cache/epub/{book_id}/pg{book_id}.txt"
-                else:
-                    url_txt = f"https://www.gutenberg.org/cache/epub/{book_id}/pg{book_id}.txt"
-            else:
-                url_libro = urljoin(url, href)
-                url_txt = url_libro
-
-            links.append(url_txt)
-            titles.append(nombre_archivo)
+            links.append(
+                f"https://www.gutenberg.org/cache/epub/{book_id}/pg{book_id}.txt"
+            )
+            titles.append(f"{nombre_archivo}.txt")
 
         return links, titles
-
-    except Exception as e:
-        print(f"Error procesando la lista de libros: {e}")
+    except (AttributeError, ValueError, TypeError) as exc:
+        print(f"Error procesando la lista de Gutenberg: {exc}")
         return [], []
 
 
-def download_file(url: str, name: str, directory: str = "Books/"):
-    """Descarga un archivo si aún no existe o está vacío."""
-    ruta_archivo = os.path.join(directory, name)
+def _es_txt_valido(ruta: Path) -> bool:
+    """Comprueba que exista un archivo no vacío y que no sea una página HTML."""
+    try:
+        if ruta.stat().st_size <= 1024:
+            return False
+        with ruta.open("rb") as archivo:
+            inicio = archivo.read(4096).lstrip().lower()
+    except OSError:
+        return False
 
-    # Si ya existe y pesa más de 1KB, omitir descarga
-    if os.path.exists(ruta_archivo) and os.path.getsize(ruta_archivo) > 1024:
-        print(f"  -> Ya existe (omitido): {name}")
-        return
+    if not inicio or b"\x00" in inicio:
+        return False
+    return not (
+        inicio.startswith(b"<!doctype html")
+        or inicio.startswith(b"<html")
+        or b"<html" in inicio[:1024]
+    )
 
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-    }
 
+def download_file(
+    url: str, name: str, directory: str = "Books/"
+) -> tuple[bool, str]:
+    """Descarga un TXT de forma atómica y devuelve estado y detalle."""
+    carpeta = Path(directory)
+    carpeta.mkdir(parents=True, exist_ok=True)
+    ruta_archivo = carpeta / name
+    ruta_temporal = ruta_archivo.with_name(f".{ruta_archivo.name}.part")
+
+    if _es_txt_valido(ruta_archivo):
+        mensaje = "ya existía y se conservó"
+        print(f"  -> {mensaje.capitalize()}: {name}")
+        return True, mensaje
+
+    response = None
     try:
         time.sleep(0.3)
-        response = requests.get(url, headers=headers, stream=True, timeout=30)
+        response = requests.get(
+            url,
+            headers={"User-Agent": USER_AGENT},
+            stream=True,
+            timeout=30,
+        )
         response.raise_for_status()
 
-        with open(ruta_archivo, mode="wb") as archivo:
+        content_type = response.headers.get("Content-Type", "").lower()
+        if "html" in content_type:
+            raise ValueError(f"la respuesta fue HTML ({content_type})")
+
+        with ruta_temporal.open("wb") as archivo:
             for fragmento in response.iter_content(chunk_size=16 * 1024):
                 if fragmento:
                     archivo.write(fragmento)
 
-        print(f"  -> Descargado exitosamente: {name}")
+        if not _es_txt_valido(ruta_temporal):
+            raise ValueError("el archivo descargado está vacío, incompleto o no es TXT")
 
-    except requests.exceptions.RequestException as e:
-        print(f"  -> Error al descargar {name}: {e}")
-        if os.path.exists(ruta_archivo) and os.path.getsize(ruta_archivo) == 0:
-            os.remove(ruta_archivo)
+        os.replace(ruta_temporal, ruta_archivo)
+        print(f"  -> Descargado correctamente: {name}")
+        return True, "descargado correctamente"
+    except (OSError, ValueError, requests.exceptions.RequestException) as exc:
+        if ruta_temporal.exists():
+            ruta_temporal.unlink()
+        print(f"  -> Error al descargar {name}: {exc}")
+        return False, str(exc)
+    finally:
+        if response is not None:
+            response.close()
 
 
 def store_files(links: list[str], names: list[str], directory: str = "Books/"):
-    """Descarga secuencialmente la lista de libros."""
-    os.makedirs(directory, exist_ok=True)
+    """Descarga secuencialmente la lista y devuelve éxitos y fallos."""
+    correctos = 0
+    fallos = []
     for url, name in zip(links, names):
-        download_file(url, name, directory)
+        ok, detalle = download_file(url, name, directory)
+        if ok:
+            correctos += 1
+        else:
+            fallos.append((name, detalle))
+    return correctos, fallos
 
 
 def main(n: int | list[int] = -1, directory: str = "Books/"):
     """Función principal."""
     print("Iniciando obtención del Top 100 de Project Gutenberg...")
     links, titles = get_links(n)
-    print(f"\nSe encontraron {len(links)} libros para procesar/descargar.\n")
-    store_files(links, titles, directory)
-    print("\n¡Descarga y verificación completada!")
+    correctos, fallos = store_files(links, titles, directory)
+    print(f"\nLibros disponibles correctamente: {correctos} de {len(links)}.")
+    if fallos:
+        print("Fallos:")
+        for name, detalle in fallos:
+            print(f"- {name}: {detalle}")
 
 
 if __name__ == "__main__":
