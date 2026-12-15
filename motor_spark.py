@@ -38,7 +38,7 @@ def calcular_vectores_y_similitudes(
 
     TF = frecuencia del término / total de términos del documento
     DF = cantidad de documentos donde aparece el término
-    IDF = log((N + 1) / (DF + 1)) + 1
+    IDF = log(N / DF)
     TF-IDF = TF * IDF
     Normalización L2 = peso / raíz de suma de cuadrados
     Coseno = producto punto de vectores normalizados
@@ -245,17 +245,13 @@ def calcular_vectores_y_similitudes(
             )
         )
 
-        idf = (
-            df_terminos
-            .withColumn(
-                "idf",
-                F.log(
-                    F.lit(float(total_libros + 1))
-                    / (F.col("df").cast("double") + F.lit(1.0))
-                ) + F.lit(1.0),
-            )
-            .select("palabra", "idf")
-        )
+        idf = df_terminos.withColumn(
+            "idf",
+            F.log(
+                F.lit(float(total_libros))
+                / F.col("df").cast("double")
+            ),
+        ).select("palabra", "idf")
 
         # 6. Calcular TF-IDF mediante multiplicación manual.
 
