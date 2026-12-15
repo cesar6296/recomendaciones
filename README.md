@@ -50,12 +50,14 @@ El archivo `motor_spark.py` realiza los conteos, agrupaciones, operaciones matem
 
 ---
 
-## ⚠️ Nota importante sobre Java 21 en Streamlit Cloud y local
+## Streamlit Cloud frente a ejecución local
 
-Profe, agregué el archivo `packages.txt` para que **Streamlit Cloud** instale automáticamente `openjdk-21-jre`. Se utiliza Java 21 porque el entorno actual de Streamlit está basado en Debian Trixie y ya no ofrece `openjdk-17-jre-headless` como paquete instalable. Este cambio permite que PySpark encuentre Java y que el botón del **Paso 2 (Calcular matriz con PySpark)** funcione directamente en la aplicación web.
+El archivo `packages.txt` permite que **Streamlit Cloud** instale Java 21 para la aplicación. Streamlit Cloud es útil para mostrar la interfaz y probar el flujo con pocos libros, pero el Paso 2 consume bastante CPU, memoria y almacenamiento porque procesa los textos y calcula las comparaciones entre todos los libros.
 
-- **En Streamlit Cloud:** Los 4 pasos funcionan en línea. Solo tenga en cuenta que el servidor gratuito tiene **1 GB de RAM**, así que para probar el Paso 2 en la nube conviene hacerlo con **5 a 20 libros** (para los 100 libros completos es mejor correrlo en local).
-- **En local:** Los **4 pasos completos** funcionan con Java 17 o Java 21, sin el límite de memoria de Streamlit Cloud y normalmente con mayor velocidad.
+La documentación oficial de Streamlit indica que los recursos de Community Cloud están limitados y pueden cambiar; actualmente describe aproximadamente entre 0.078 y 2 núcleos de CPU, entre 690 MB y 2.7 GB de memoria y hasta 50 GB de almacenamiento. Si la aplicación alcanza esos límites, puede ralentizarse o dejar de funcionar. Consulta [los límites oficiales de Streamlit Community Cloud](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app#resource-limits).
+
+- **En Streamlit Cloud:** úsalo para mostrar la interfaz o probar con pocos libros. No es el entorno recomendado para descargar los 100 libros y calcular toda la matriz.
+- **En local:** ejecuta los 4 pasos completos con Java 17 o Java 21. La memoria, CPU y almacenamiento de tu computadora estarán disponibles para procesar los 100 libros.
 
 ---
 
@@ -88,6 +90,12 @@ bash run_local_mac_linux.sh
 
 El script crea `.venv`, instala `requirements.txt`, descarga las stopwords de NLTK y abre Streamlit.
 
+También puedes abrir `run_local_mac.command` con doble clic. En macOS, la primera vez puede ser necesario darle permiso desde Terminal:
+
+```bash
+chmod +x run_local_mac.command
+```
+
 ### Windows PowerShell
 
 Abre PowerShell dentro de la carpeta del proyecto y ejecuta:
@@ -98,6 +106,8 @@ Set-ExecutionPolicy -Scope Process Bypass
 ```
 
 El script funciona sin activar manualmente el entorno virtual y utiliza el Python de `.venv` para instalar dependencias y ejecutar la aplicación.
+
+También puedes abrir `run_local_windows.bat` con doble clic. Ese archivo inicia PowerShell con la política necesaria y ejecuta el lanzador de Windows.
 
 El código usa rutas compatibles con Windows y crea las salidas temporales de Spark fuera del proyecto. Si una instalación de Windows muestra un mensaje específico sobre `winutils.exe`, configura `HADOOP_HOME` apuntando a una instalación local de Hadoop que contenga `bin\winutils.exe`; es un requisito del entorno de Hadoop, no del proyecto.
 
@@ -116,6 +126,7 @@ El Paso 1 permite solicitar de 1 a 100 libros. Después de descargar, ejecuta el
 - `motor_spark.py`: procesa los libros con PySpark y calcula manualmente TF-IDF y similitud coseno.
 - `requirements.txt`: dependencias de Python para Streamlit y el procesamiento.
 - `packages.txt`: Java que Streamlit Cloud instala para ejecutar PySpark.
-- `run_local_mac_linux.sh` y `run_local_windows.ps1`: lanzadores para ejecutar el proyecto en local.
+- `run_local_mac_linux.sh` y `run_local_windows.ps1`: lanzadores para ejecutar el proyecto desde una terminal.
+- `run_local_mac.command` y `run_local_windows.bat`: lanzadores para iniciar el proyecto con doble clic.
 
 La aplicación se abre directamente con Streamlit en `http://localhost:8501`.
