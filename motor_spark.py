@@ -12,7 +12,7 @@ from nltk.corpus import stopwords
 
 from pyspark import StorageLevel
 from pyspark.sql import SparkSession, functions as F
-from pyspark.sql.types import FloatType, StringType, MapType
+from pyspark.sql.types import FloatType
 from pyspark.sql.window import Window
 
 
@@ -96,6 +96,10 @@ def calcular_vectores_y_similitudes(
         SparkSession.builder
         .appName("RecomendadorLibros")
         .master("local[*]")
+        .config(
+            "spark.driver.memory",
+            os.environ.get("SPARK_DRIVER_MEMORY", "2g"),
+        )
         .config("spark.driver.host", "127.0.0.1")
         .config("spark.driver.bindAddress", "127.0.0.1")
         .config(
@@ -332,85 +336,58 @@ def calcular_vectores_y_similitudes(
             header=True,
         )
 
-        # 9. Construir vectores de palabras y pesos.
-
-        esquema_vector = MapType(
-            StringType(),
-            FloatType(),
-            valueContainsNull=False,
-        )
-
-        @F.udf(esquema_vector)
-        def construir_vector(elementos):
-            if not elementos:
-                return {}
-
-            return {
-                elemento["palabra"]: float(elemento["peso"])
-                for elemento in elementos
-            }
-
-        vectores = (
-            pesos_normalizados
-            .groupBy("doc")
-            .agg(
-                F.collect_list(
-                    F.struct(
-                        F.col("palabra"),
-                        F.col("peso").cast("float").alias("peso"),
-                    )
-                ).alias("elementos")
-            )
-            .withColumn(
-                "vec",
-                construir_vector("elementos"),
-            )
-            .select("doc", "vec")
-            .persist(StorageLevel.MEMORY_AND_DISK)
-        )
+        # 9. Calcular la similitud del coseno sin construir mapas gigantes.
+        #
+        # Los pesos ya estan normalizados con L2. Por eso el coseno es el
+        # producto punto de los pesos de las palabras compartidas. Se hace
+        # un join por palabra y Spark calcula la suma distribuida; no se
+        # serializa el vector completo de cada libro dentro de una UDF Python.
 
         reportar(72, "Calculando similitud del coseno...")
 
-        # 10. Calcular producto punto manualmente.
-
-        @F.udf(FloatType())
-        def coseno_manual(vector_a, vector_b):
-            if not vector_a or not vector_b:
-                return 0.0
-
-            if len(vector_a) > len(vector_b):
-                vector_a, vector_b = vector_b, vector_a
-
-            producto = sum(
-                float(valor)
-                * float(vector_b.get(palabra, 0.0))
-                for palabra, valor in vector_a.items()
-            )
-
-            return float(producto)
-
-        a = vectores.select(
+        pesos_a = pesos_normalizados.select(
             F.col("doc").alias("libro_a"),
-            F.col("vec").alias("vec_a"),
+            F.col("palabra"),
+            F.col("peso").cast("double").alias("peso_a"),
         )
 
-        b = vectores.select(
+        pesos_b = pesos_normalizados.select(
             F.col("doc").alias("libro_b"),
-            F.col("vec").alias("vec_b"),
+            F.col("palabra"),
+            F.col("peso").cast("double").alias("peso_b"),
+        )
+
+        productos_por_palabra = (
+            pesos_a
+            .join(pesos_b, on="palabra", how="inner")
+            .where(F.col("libro_a") != F.col("libro_b"))
+            .withColumn(
+                "producto",
+                F.col("peso_a") * F.col("peso_b"),
+            )
+            .groupBy("libro_a", "libro_b")
+            .agg(
+                F.sum("producto")
+                .cast("float")
+                .alias("similitud")
+            )
+        )
+
+        documentos = pesos_normalizados.select("doc").distinct()
+        pares = (
+            documentos.select(F.col("doc").alias("libro_a"))
+            .crossJoin(documentos.select(F.col("doc").alias("libro_b")))
+            .where(F.col("libro_a") != F.col("libro_b"))
         )
 
         sims = (
-            a.crossJoin(b)
-            .where(F.col("libro_a") != F.col("libro_b"))
+            pares
+            .join(productos_por_palabra, on=["libro_a", "libro_b"], how="left")
             .withColumn(
                 "similitud",
-                coseno_manual("vec_a", "vec_b"),
+                F.coalesce(F.col("similitud"), F.lit(0.0)).cast("float"),
             )
-            .select(
-                "libro_a",
-                "libro_b",
-                "similitud",
-            )
+            .select("libro_a", "libro_b", "similitud")
         )
 
         total_pares = total_libros * (total_libros - 1)

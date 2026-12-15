@@ -16,7 +16,7 @@ Profe, dividí mi aplicación en los **4 pasos** que nos pidió en las instrucci
 2. **Calcular los vectores de pesos y la matriz de similitudes (`motor_spark.py`):**
    - Ejecuto **PySpark** en modo local (`local[*]`) sobre todos los `.txt` de `Books/`.
    - Aplico las reglas que nos dio: elimino la puntuación usando `string.punctuation` y elimino las stopwords en inglés obtenidas con `nltk`.
-   - Calculo manualmente TF, DF, IDF (`log(N/DF)`), TF-IDF, la norma y la similitud coseno usando operaciones DataFrame, `crossJoin` y un UDF propio.
+   - Calculo manualmente TF, DF, IDF (`log(N/DF)`), TF-IDF, la norma y la similitud coseno usando operaciones DataFrame. Para el producto punto uno los pesos por palabra compartida y genero las parejas de libros con `crossJoin`.
    - No utilizo `CountVectorizer`, `IDF` ni `Normalizer` para calcular TF-IDF. Guardo los pesos en `vectores_pesos/` y la matriz en `similitudes/`.
 
 3. **Palabras más representativas de un libro:**
@@ -46,7 +46,7 @@ Después construyo manualmente el vector de pesos de cada libro. Para comparar d
 coseno(A, B) = producto_punto(A, B) / (norma(A) × norma(B))
 ```
 
-En `motor_spark.py` hago los conteos, las agrupaciones y las operaciones matemáticas. También escribí el UDF propio que calcula el producto punto. En `Recomendador.ipynb` dejé el mismo procedimiento paso a paso para poder explicarlo durante la presentación.
+En `motor_spark.py` hago los conteos, las agrupaciones y las operaciones matemáticas. Para calcular el producto punto, uno los pesos normalizados de dos copias de la tabla por la columna `palabra`, multiplico los pesos compartidos y sumo por pareja de libros. En `Recomendador.ipynb` dejé el mismo procedimiento paso a paso para poder explicarlo durante la presentación.
 
 ---
 
