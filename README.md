@@ -4,34 +4,34 @@ Profe, este es mi proyecto final de **Sistemas Distribuidos**: un sistema de rec
 
 ---
 
-## ¿Qué hace cada parte de la aplicación web (`app.py`)?
+## Explicación de mi aplicación (`app.py`)
 
-La página está dividida en los **4 pasos** que nos pidió en las instrucciones:
+Profe, dividí mi aplicación en los **4 pasos** que nos pidió en las instrucciones:
 
 1. **Descargar los primeros `n` libros de Gutenberg (`programa.py`):**
-   - Se indica cuántos libros del Top 100 se quieren descargar (`1` a `100`) y va avanzando una barra de progreso libro por libro.
-   - Usa Python y **BeautifulSoup** (sin PySpark) para bajar los `.txt` a la carpeta `Books/`.
-   - También le agregué un botón de **Limpiar libros** por si se quiere vaciar `Books/`, `vectores_pesos/` y `similitudes/` para probar desde cero.
+   - Creo una caja para que el usuario indique cuántos libros del Top 100 quiere descargar, desde `1` hasta `100`.
+   - Uso Python, requests y **BeautifulSoup** —sin PySpark en este paso— para obtener los enlaces y guardar los archivos `.txt` en `Books/`.
+   - Agregué una barra de progreso, reintentos para descargas temporales y un botón para limpiar `Books/`, `vectores_pesos/` y `similitudes/`.
 
-2. **Calcular vectores de pesos y matriz de similitudes (`motor_spark.py`):**
-   - Corre **PySpark** en modo local (`local[*]`) sobre todos los `.txt` de `Books/`.
-   - Aplica las reglas que nos dio: quitar puntuación con `string.punctuation` y quitar stopwords en inglés con `nltk`.
-   - Calcula manualmente la frecuencia TF, la frecuencia documental DF, el IDF (`log(N/DF)`), los pesos TF-IDF, la norma y la similitud coseno usando operaciones DataFrame, `crossJoin` y un UDF propio; guarda todo en disco (`vectores_pesos/` y `similitudes/`).
-   - No utiliza `CountVectorizer`, `IDF` ni `Normalizer` para calcular TF-IDF.
+2. **Calcular los vectores de pesos y la matriz de similitudes (`motor_spark.py`):**
+   - Ejecuto **PySpark** en modo local (`local[*]`) sobre todos los `.txt` de `Books/`.
+   - Aplico las reglas que nos dio: elimino la puntuación usando `string.punctuation` y elimino las stopwords en inglés obtenidas con `nltk`.
+   - Calculo manualmente TF, DF, IDF (`log(N/DF)`), TF-IDF, la norma y la similitud coseno usando operaciones DataFrame, `crossJoin` y un UDF propio.
+   - No utilizo `CountVectorizer`, `IDF` ni `Normalizer` para calcular TF-IDF. Guardo los pesos en `vectores_pesos/` y la matriz en `similitudes/`.
 
 3. **Palabras más representativas de un libro:**
-   - Se elige un libro de la lista desplegable y cuántas palabras se quieren ver.
-   - Lee directo el archivo guardado en `vectores_pesos/` y muestra la tabla con los pesos TF-IDF y una gráfica de barras horizontal.
+   - Permito que el usuario seleccione un libro y escriba cuántas palabras quiere consultar.
+   - Leo los pesos guardados en `vectores_pesos/`, los ordeno y muestro las palabras con mayor peso en una tabla y una gráfica.
 
 4. **Recomendar `n` libros similares:**
-   - Se elige el libro que le gusta al usuario y cuántos libros quiere que le recomiende.
-   - Lee directo la matriz guardada en `similitudes/` y muestra los libros más parecidos con su porcentaje de similitud y su gráfica.
+   - Permito que el usuario seleccione el libro que le gusta y la cantidad de recomendaciones.
+   - Leo la matriz guardada en `similitudes/`, ordeno los resultados por similitud y muestro los libros recomendados.
 
 ---
 
-## Implementación manual de TF-IDF
+## Cómo implementé manualmente TF-IDF
 
-Para cumplir la indicación del profesor, el proyecto no utiliza una clase de una librería que calcule directamente TF-IDF. El cálculo se construye con operaciones de PySpark DataFrame:
+Profe, para cumplir la indicación de no usar una librería que calcule directamente TF-IDF, yo construí el cálculo con operaciones de PySpark DataFrame. Primero cuento las palabras de cada libro; después calculo TF, DF e IDF, y finalmente multiplico TF por IDF:
 
 ```text
 TF = frecuencia de la palabra en el documento / total de palabras del documento
@@ -40,84 +40,83 @@ IDF = log(total de documentos / DF)
 TF-IDF = TF × IDF
 ```
 
-Después se crea manualmente el vector de pesos de cada libro. La similitud coseno se obtiene con el producto punto de dos vectores dividido entre el producto de sus normas:
+Después construyo manualmente el vector de pesos de cada libro. Para comparar dos libros, calculo la norma de cada vector y obtengo la similitud coseno con el producto punto:
 
 ```text
 coseno(A, B) = producto_punto(A, B) / (norma(A) × norma(B))
 ```
 
-El archivo `motor_spark.py` realiza los conteos, agrupaciones, operaciones matemáticas y el UDF propio del producto punto. El notebook `Recomendador.ipynb` contiene el mismo procedimiento paso a paso para poder explicarlo durante la presentación.
+En `motor_spark.py` hago los conteos, las agrupaciones y las operaciones matemáticas. También escribí el UDF propio que calcula el producto punto. En `Recomendador.ipynb` dejé el mismo procedimiento paso a paso para poder explicarlo durante la presentación.
 
 ---
 
-## Streamlit Cloud frente a ejecución local
+## Por qué ejecuto la matriz grande en local
 
-El archivo `packages.txt` permite que **Streamlit Cloud** instale Java 21 para la aplicación. Streamlit Cloud es útil para mostrar la interfaz y probar el flujo con pocos libros, pero el Paso 2 consume bastante CPU, memoria y almacenamiento porque procesa los textos y calcula las comparaciones entre todos los libros.
+Profe, agregué `packages.txt` para que **Streamlit Cloud** pueda instalar Java 21. La aplicación funciona en Streamlit, pero el Paso 2 consume bastante CPU, memoria y almacenamiento: primero procesa los textos, calcula los pesos y después compara todos los libros entre sí.
 
-La documentación oficial de Streamlit indica que los recursos de Community Cloud están limitados y pueden cambiar; actualmente describe aproximadamente entre 0.078 y 2 núcleos de CPU, entre 690 MB y 2.7 GB de memoria y hasta 50 GB de almacenamiento. Si la aplicación alcanza esos límites, puede ralentizarse o dejar de funcionar. Consulta [los límites oficiales de Streamlit Community Cloud](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app#resource-limits).
+Por eso, en Streamlit Cloud uso la aplicación principalmente para mostrar la interfaz o hacer pruebas con pocos libros. Community Cloud tiene límites de CPU, memoria y almacenamiento que pueden cambiar; si la aplicación los alcanza, puede ralentizarse o dejar de funcionar. La referencia está en [los límites oficiales de Streamlit Community Cloud](https://docs.streamlit.io/deploy/streamlit-community-cloud/manage-your-app#resource-limits).
 
-- **En Streamlit Cloud:** úsalo para mostrar la interfaz o probar con pocos libros. No es el entorno recomendado para descargar los 100 libros y calcular toda la matriz.
-- **En local:** ejecuta los 4 pasos completos con Java 17 o Java 21. La memoria, CPU y almacenamiento de tu computadora estarán disponibles para procesar los 100 libros.
-
----
-
-## Cómo conecté los notebooks de clase con el proyecto
-
-* **`testConfig.ipynb` y `createRDD.ipynb`:** Configuración de `SparkSession.builder.master('local[*]')` para usar todos los hilos disponibles.
-* **`DocumentSimiilarity.ipynb`:** Lectura paralela de los libros con `sc.wholeTextFiles("Books/*.txt")`.
-* **`createDataframe.ipynb`:** Pasar el RDD a DataFrame con columnas `doc` y `texto`.
-* **`map.ipynb`, `MoreOnRDD.ipynb` y `wordCount.ipynb`:** Limpieza de texto con expresiones regulares (`string.punctuation`) y minúsculas.
-* **`Recomendador.ipynb`:** Cálculo manual de TF, DF, IDF, TF-IDF, norma y similitud coseno con operaciones de DataFrame, UDF propio y `crossJoin()`.
+En local sí puedo ejecutar los 4 pasos completos con Java 17 o Java 21, porque el cálculo utiliza los recursos de mi computadora. Por eso, para descargar los 100 libros y calcular toda la matriz de similitudes, la demostración principal la realizaré en local.
 
 ---
 
-## Profe, pasos para correrlo en local (macOS, Linux o Windows)
+## Cómo relacioné lo visto en clase con mi proyecto
 
-Esta es la forma recomendada para probar los 100 libros en local. Se necesita:
+* En `testConfig.ipynb` y `createRDD.ipynb` vi la configuración de `SparkSession` con `local[*]`, que uso para aprovechar los hilos disponibles.
+* De `DocumentSimiilarity.ipynb` tomé la lectura paralela con `wholeTextFiles("Books/*.txt")`.
+* De `createDataframe.ipynb` tomé la conversión del RDD a un DataFrame con las columnas `doc` y `texto`.
+* De `map.ipynb`, `MoreOnRDD.ipynb` y `wordCount.ipynb` retomé la limpieza de texto y el conteo de palabras.
+* En `Recomendador.ipynb` documenté mi implementación manual de TF, DF, IDF, TF-IDF, norma y similitud coseno.
+
+---
+
+## Cómo puede correrlo en local
+
+Profe, para ejecutar mi proyecto en una computadora local se necesita:
 
 - Python 3.11 o 3.12.
 - Java 17 o 21 agregado al `PATH`.
 - Internet para consultar Gutenberg y descargar los libros.
 - Preferentemente 8 GB de RAM o más para calcular la matriz de 100 libros.
 
-### macOS o Linux
+### Si se ejecuta en macOS o Linux
 
-Abre una terminal dentro de la carpeta del proyecto y ejecuta:
+Abro una terminal dentro de la carpeta del proyecto y ejecuto:
 
 ```bash
 bash run_local_mac_linux.sh
 ```
 
-El script crea `.venv`, instala `requirements.txt`, descarga las stopwords de NLTK y abre Streamlit.
+El script crea el entorno virtual `.venv`, instala `requirements.txt`, descarga las stopwords de NLTK y abre Streamlit.
 
-### Windows PowerShell
+### Si se ejecuta en Windows PowerShell
 
-Abre PowerShell dentro de la carpeta del proyecto y ejecuta:
+Abro PowerShell dentro de la carpeta del proyecto y ejecuto:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
 .\run_local_windows.ps1
 ```
 
-El script funciona sin activar manualmente el entorno virtual y utiliza el Python de `.venv` para instalar dependencias y ejecutar la aplicación.
+El script funciona sin activar manualmente el entorno virtual; utiliza el Python de `.venv` para instalar las dependencias y ejecutar la aplicación.
 
 El código usa rutas compatibles con Windows y crea las salidas temporales de Spark fuera del proyecto. Si una instalación de Windows muestra un mensaje específico sobre `winutils.exe`, configura `HADOOP_HOME` apuntando a una instalación local de Hadoop que contenga `bin\winutils.exe`; es un requisito del entorno de Hadoop, no del proyecto.
 
-En ambos sistemas, después de iniciar la aplicación abre:
+En ambos sistemas, después de iniciar la aplicación abro:
 
 **http://localhost:8501**
 
-El Paso 1 permite solicitar de 1 a 100 libros. Después de descargar, ejecuta el Paso 2 para crear `vectores_pesos/` y `similitudes/`; finalmente utiliza los pasos 3 y 4. Las carpetas de datos se resuelven con base en la ubicación de `app.py`, así que no es necesario iniciar la terminal desde otra ruta específica.
+Con el Paso 1 puedo solicitar de 1 a 100 libros. Después de descargarlos, ejecuto el Paso 2 para crear `vectores_pesos/` y `similitudes/`; finalmente utilizo los pasos 3 y 4. Las carpetas de datos se resuelven con base en la ubicación de `app.py`, así que no necesito iniciar la terminal desde otra ruta específica.
 
 ---
 
-## Archivos principales
+## Archivos que entrego
 
-- `app.py`: aplicación web de Streamlit y los cuatro pasos del proyecto.
-- `programa.py`: consulta el Top 100 de Gutenberg y descarga los archivos `.txt`.
-- `motor_spark.py`: procesa los libros con PySpark y calcula manualmente TF-IDF y similitud coseno.
-- `requirements.txt`: dependencias de Python para Streamlit y el procesamiento.
-- `packages.txt`: Java que Streamlit Cloud instala para ejecutar PySpark.
-- `run_local_mac_linux.sh` y `run_local_windows.ps1`: lanzadores para ejecutar el proyecto desde una terminal.
+- En `app.py` implementé la aplicación web de Streamlit y los cuatro pasos del proyecto.
+- En `programa.py` implementé la consulta al Top 100 de Gutenberg y la descarga de los archivos `.txt`.
+- En `motor_spark.py` implementé manualmente TF-IDF y la similitud coseno con PySpark.
+- En `requirements.txt` dejé las dependencias de Python.
+- En `packages.txt` indiqué el Java que Streamlit Cloud instala para PySpark.
+- En `run_local_mac_linux.sh` y `run_local_windows.ps1` dejé los lanzadores para ejecutar el proyecto desde una terminal.
 
 La aplicación se abre directamente con Streamlit en `http://localhost:8501`.
