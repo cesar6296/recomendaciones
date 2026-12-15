@@ -1,4 +1,5 @@
 
+import errno
 import os
 import re
 import shutil
@@ -51,6 +52,19 @@ def calcular_vectores_y_similitudes(
     def limpiar_salida(ruta):
         if os.path.exists(ruta):
             shutil.rmtree(ruta)
+
+    def reemplazar_salida(origen, destino):
+        """Mueve una salida, incluso si origen y destino estan en discos distintos."""
+        try:
+            os.replace(origen, destino)
+        except OSError as exc:
+            if exc.errno != errno.EXDEV:
+                raise
+
+            destino_path = Path(destino)
+            if destino_path.exists():
+                shutil.rmtree(destino_path)
+            shutil.move(origen, destino)
 
     def configurar_java():
         if os.environ.get("JAVA_HOME"):
@@ -399,8 +413,8 @@ def calcular_vectores_y_similitudes(
             header=True,
         )
 
-        os.replace(temp_pesos, carpeta_pesos)
-        os.replace(temp_similitudes, carpeta_similitudes)
+        reemplazar_salida(temp_pesos, carpeta_pesos)
+        reemplazar_salida(temp_similitudes, carpeta_similitudes)
 
         reportar(98, "Proceso terminado correctamente.")
 

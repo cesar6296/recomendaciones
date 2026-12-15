@@ -1,0 +1,18 @@
+macOS o Linux
+Abre una terminal dentro de la carpeta del proyecto y ejecuta:
+
+bash run_local_mac_linux.sh
+
+El script crea .venv, instala requirements.txt, descarga las stopwords de NLTK y abre Streamlit.
+
+Windows PowerShell
+Abre PowerShell dentro de la carpeta del proyecto y ejecuta:
+
+Set-ExecutionPolicy -Scope Process Bypass
+.\run_local_windows.ps1
+
+El script funciona sin activar manualmente el entorno virtual y utiliza el Python de .venv para instalar dependencias y ejecutar la aplicación.
+
+En ambos sistemas, después de iniciar la aplicación abre:
+
+http://localhost:8501
