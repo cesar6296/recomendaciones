@@ -90,12 +90,6 @@ bash run_local_mac_linux.sh
 
 El script crea `.venv`, instala `requirements.txt`, descarga las stopwords de NLTK y abre Streamlit.
 
-También puedes abrir `run_local_mac.command` con doble clic. En macOS, la primera vez puede ser necesario darle permiso desde Terminal:
-
-```bash
-chmod +x run_local_mac.command
-```
-
 ### Windows PowerShell
 
 Abre PowerShell dentro de la carpeta del proyecto y ejecuta:
@@ -106,8 +100,6 @@ Set-ExecutionPolicy -Scope Process Bypass
 ```
 
 El script funciona sin activar manualmente el entorno virtual y utiliza el Python de `.venv` para instalar dependencias y ejecutar la aplicación.
-
-También puedes abrir `run_local_windows.bat` con doble clic. Ese archivo inicia PowerShell con la política necesaria y ejecuta el lanzador de Windows.
 
 El código usa rutas compatibles con Windows y crea las salidas temporales de Spark fuera del proyecto. Si una instalación de Windows muestra un mensaje específico sobre `winutils.exe`, configura `HADOOP_HOME` apuntando a una instalación local de Hadoop que contenga `bin\winutils.exe`; es un requisito del entorno de Hadoop, no del proyecto.
 
@@ -127,6 +119,5 @@ El Paso 1 permite solicitar de 1 a 100 libros. Después de descargar, ejecuta el
 - `requirements.txt`: dependencias de Python para Streamlit y el procesamiento.
 - `packages.txt`: Java que Streamlit Cloud instala para ejecutar PySpark.
 - `run_local_mac_linux.sh` y `run_local_windows.ps1`: lanzadores para ejecutar el proyecto desde una terminal.
-- `run_local_mac.command` y `run_local_windows.bat`: lanzadores para iniciar el proyecto con doble clic.
 
 La aplicación se abre directamente con Streamlit en `http://localhost:8501`.
