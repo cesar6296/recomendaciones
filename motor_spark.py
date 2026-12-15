@@ -1,3 +1,4 @@
+
 import os
 import re
 import shutil
@@ -8,22 +9,15 @@ from pathlib import Path
 
 import nltk
 from nltk.corpus import stopwords
+
 from pyspark import StorageLevel
 from pyspark.sql import SparkSession, functions as F
-from pyspark.sql.types import FloatType, ArrayType, StructType, StructField, StringType
-from pyspark.ml import Pipeline
-
-from pyspark.ml.feature import (
-    RegexTokenizer,
-    StopWordsRemover,
-    CountVectorizer,
-    IDF,
-    Normalizer,
-)
+from pyspark.sql.types import FloatType, StringType, MapType
+from pyspark.sql.window import Window
 
 
 def obtener_stopwords_ingles() -> list[str]:
-    """Descarga (si hace falta) y regresa la lista de stopwords en inglés de NLTK."""
+    """Obtiene las palabras vacías en inglés."""
     try:
         return stopwords.words("english")
     except LookupError:
@@ -32,43 +26,42 @@ def obtener_stopwords_ingles() -> list[str]:
 
 
 def calcular_vectores_y_similitudes(
-    carpeta_libros: str = "Books",
-    carpeta_pesos: str = "vectores_pesos",
-    carpeta_similitudes: str = "similitudes",
-    top_palabras_por_libro: int = 50,
+    carpeta_libros="Books",
+    carpeta_pesos="vectores_pesos",
+    carpeta_similitudes="similitudes",
+    top_palabras_por_libro=50,
     progress_callback=None,
-) -> tuple[int, int]:
-    """Calcula en PySpark los vectores de pesos TF-IDF y la matriz de similitudes.
-
-    Reglas aplicadas según las instrucciones:
-    - Limpieza de puntuación usando `string.punctuation`.
-    - Eliminación de stopwords en inglés usando `nltk`.
-    - Vectorización TF-IDF + Normalización L2 en PySpark.
-    - Similitud coseno mediante `crossJoin` y UDF.
-    - Guarda los vectores de pesos (`vectores_pesos/`) y la matriz de similitudes (`similitudes/`) en disco.
-
-    Returns
-    -------
-    tuple[int, int]
-        (cantidad de libros procesados, cantidad de pares de similitud guardados)
+):
     """
-    def reportar(progreso: int, mensaje: str) -> None:
-        if progress_callback is not None:
+    Implementación manual de TF-IDF y similitud del coseno
+    mediante operaciones distribuidas de PySpark.
+
+    TF = frecuencia del término / total de términos del documento
+    DF = cantidad de documentos donde aparece el término
+    IDF = log((N + 1) / (DF + 1)) + 1
+    TF-IDF = TF * IDF
+    Normalización L2 = peso / raíz de suma de cuadrados
+    Coseno = producto punto de vectores normalizados
+    """
+
+    def reportar(progreso, mensaje):
+        if progress_callback:
             progress_callback(progreso, mensaje)
 
-    def limpiar_salida(ruta: str | Path) -> None:
+    def limpiar_salida(ruta):
         if os.path.exists(ruta):
             shutil.rmtree(ruta)
 
-    def configurar_java() -> None:
+    def configurar_java():
         if os.environ.get("JAVA_HOME"):
             return
+
         java = shutil.which("java")
         if java is None:
             return
-        # No convertir `/usr/bin/java` en JAVA_HOME=/usr: en macOS puede ser
-        # un lanzador del sistema y Spark funciona mejor usando `java` del PATH.
+
         candidato = Path(os.path.realpath(java)).parent.parent
+
         if (
             (candidato / "release").exists()
             and (
@@ -78,31 +71,30 @@ def calcular_vectores_y_similitudes(
         ):
             os.environ["JAVA_HOME"] = str(candidato)
 
-    # Spark escribe primero en una carpeta temporal fuera del proyecto. Así
-    # Finder/macOS no puede introducir .DS_Store o ._DS_Store en la salida
-    # intermedia mientras Hadoop intenta hacer el commit de los CSV.
     temp_root = Path(tempfile.mkdtemp(prefix="recomendador-spark-"))
     temp_pesos = temp_root / "vectores_pesos"
     temp_similitudes = temp_root / "similitudes"
-    for ruta in [
+
+    for ruta in (
         carpeta_pesos,
         carpeta_similitudes,
         f"{carpeta_pesos}.__tmp__",
         f"{carpeta_similitudes}.__tmp__",
-    ]:
+    ):
         limpiar_salida(ruta)
 
     configurar_java()
-    reportar(5, "Iniciando Spark y leyendo los libros...")
-    # Evita que Spark se quede esperando una resolución de hostname local,
-    # especialmente en macOS y Windows cuando se ejecuta fuera de un clúster.
+
+    reportar(5, "Iniciando Spark y leyendo libros...")
+
     os.environ.setdefault("SPARK_LOCAL_IP", "127.0.0.1")
     os.environ.setdefault("SPARK_LOCAL_HOSTNAME", "localhost")
     os.environ["PYSPARK_PYTHON"] = sys.executable
     os.environ["PYSPARK_DRIVER_PYTHON"] = sys.executable
 
     spark = (
-        SparkSession.builder.appName("RecomendadorLibros")
+        SparkSession.builder
+        .appName("RecomendadorLibros")
         .master("local[*]")
         .config("spark.driver.host", "127.0.0.1")
         .config("spark.driver.bindAddress", "127.0.0.1")
@@ -115,149 +107,341 @@ def calcular_vectores_y_similitudes(
             str(min(64, max(8, (os.cpu_count() or 2) * 2))),
         )
         .config("spark.python.worker.reuse", "true")
-        .config("spark.hadoop.mapreduce.fileoutputcommitter.algorithm.version", "2")
+        .config(
+            "spark.hadoop.mapreduce.fileoutputcommitter.algorithm.version",
+            "2",
+        )
         .config("spark.pyspark.python", sys.executable)
         .config("spark.pyspark.driver.python", sys.executable)
         .getOrCreate()
     )
+
     spark.sparkContext.setLogLevel("WARN")
 
-    vectores = None
     try:
         ruta_libros = Path(carpeta_libros).resolve()
         patron_libros = f"{ruta_libros.as_uri()}/*.txt"
-        min_particiones = min(32, max(4, os.cpu_count() or 2))
+
         rdd = spark.sparkContext.wholeTextFiles(
-            patron_libros, minPartitions=min_particiones
+            patron_libros,
+            minPartitions=min(32, max(4, os.cpu_count() or 2)),
         )
+
         libros = (
             rdd.toDF(["ruta", "texto"])
-            .withColumn("doc", F.regexp_extract("ruta", r"([^/]+)\.txt$", 1))
+            .withColumn(
+                "doc",
+                F.regexp_extract("ruta", r"([^/]+)\.txt$", 1),
+            )
             .select("doc", "texto")
             .where(F.length(F.trim("texto")) > 0)
         )
 
         total_libros = libros.count()
+
         if total_libros == 0:
             return 0, 0
-        reportar(15, f"Se encontraron {total_libros} libros. Limpiando el texto...")
 
-        # 1. Quitar encabezado y pie de licencia de Gutenberg
+        reportar(15, f"Se encontraron {total_libros} libros.")
+
+        # 1. Eliminar encabezados y pies de Project Gutenberg.
+
         patron_gutenberg = (
             r"(?s)\*\*\* ?START OF (?:THE|THIS) PROJECT GUTENBERG EBOOK"
             r".*?\*\*\*(.*?)\*\*\* ?END OF (?:THE|THIS) PROJECT GUTENBERG EBOOK"
         )
+
         cuerpo = F.regexp_extract("texto", patron_gutenberg, 1)
+
         libros_limpios = libros.withColumn(
             "texto",
-            F.when(F.length(cuerpo) > 0, cuerpo).otherwise(F.col("texto")),
+            F.when(
+                F.length(cuerpo) > 0,
+                cuerpo,
+            ).otherwise(F.col("texto")),
         )
 
-        # 2. Eliminar signos de puntuación usando string.punctuation y pasar a minúsculas
+        # 2. Eliminar puntuación y convertir a minúsculas.
+
         patron_puntuacion = "[" + re.escape(string.punctuation) + "]"
+
         libros_limpios = libros_limpios.withColumn(
             "texto",
-            F.lower(F.regexp_replace("texto", patron_puntuacion, " ")),
+            F.lower(
+                F.regexp_replace(
+                    "texto",
+                    patron_puntuacion,
+                    " ",
+                )
+            ),
         )
 
-        # 3. Pipeline TF-IDF con stopwords de NLTK
+        # 3. Tokenización y eliminación manual de stopwords.
+
         lista_stopwords = obtener_stopwords_ingles()
-        reportar(25, "Eliminando puntuación y stopwords en inglés...")
-        tokenizer = RegexTokenizer(
-            inputCol="texto", outputCol="tokens", pattern=r"\s+", minTokenLength=3
-        )
-        remover = StopWordsRemover(
-            inputCol="tokens", outputCol="palabras", stopWords=lista_stopwords
-        )
-        cv = CountVectorizer(
-            inputCol="palabras", outputCol="tf", vocabSize=20000, minDF=2.0
-        )
-        idf = IDF(inputCol="tf", outputCol="tfidf")
-        norm = Normalizer(inputCol="tfidf", outputCol="vec", p=2.0)
 
-        pipeline = Pipeline(stages=[tokenizer, remover, cv, idf, norm])
-        modelo = pipeline.fit(libros_limpios)
-        vectores = modelo.transform(libros_limpios).select("doc", "vec").persist(
-            StorageLevel.MEMORY_AND_DISK
-        )
-        reportar(55, "Vectores TF-IDF calculados. Guardando pesos...")
-
-        # Vocabulario aprendido por CountVectorizer para extraer palabras representativas
-        vocabulario = modelo.stages[2].vocabulary
-        bc_vocab = spark.sparkContext.broadcast(vocabulario)
-
-        esquema_palabras = ArrayType(
-            StructType(
-                [
-                    StructField("palabra", StringType(), False),
-                    StructField("peso", FloatType(), False),
-                ]
-            )
+        stopwords_df = spark.createDataFrame(
+            [(palabra,) for palabra in lista_stopwords],
+            ["palabra"],
         )
 
-        @F.udf(esquema_palabras)
-        def extraer_top_palabras(vec):
-            vocab = bc_vocab.value
-            pares = [
-                (vocab[int(idx)], float(val))
-                for idx, val in zip(vec.indices, vec.values)
-            ]
-            pares.sort(key=lambda x: x[1], reverse=True)
-            return pares[:top_palabras_por_libro]
+        reportar(25, "Tokenizando textos y eliminando stopwords...")
 
-        # Guardar vectores de pesos (top palabras por libro) en disco duro
-        df_pesos = (
-            vectores.withColumn("top", F.explode(extraer_top_palabras("vec")))
+        tokens = (
+            libros_limpios
             .select(
                 "doc",
-                F.col("top.palabra").alias("palabra"),
-                F.col("top.peso").alias("peso"),
+                F.explode(
+                    F.split(F.col("texto"), r"\s+")
+                ).alias("palabra"),
+            )
+            .where(
+                (F.length("palabra") >= 3)
+                & (F.col("palabra") != "")
+            )
+            .join(
+                F.broadcast(stopwords_df),
+                on="palabra",
+                how="left_anti",
             )
         )
-        df_pesos.coalesce(1).write.mode("overwrite").csv(
-            str(temp_pesos), header=True
+
+        # 4. Calcular TF manualmente.
+
+        frecuencias = (
+            tokens
+            .groupBy("doc", "palabra")
+            .agg(
+                F.count(F.lit(1)).alias("frecuencia")
+            )
         )
-        reportar(70, "Pesos guardados. Calculando similitud coseno...")
 
-        # 4. Calcular matriz de similitudes (similitud coseno = producto punto)
+        totales_documento = (
+            tokens
+            .groupBy("doc")
+            .agg(
+                F.count(F.lit(1)).alias("total_terminos")
+            )
+        )
+
+        tf = (
+            frecuencias
+            .join(totales_documento, on="doc")
+            .withColumn(
+                "tf",
+                F.col("frecuencia").cast("double")
+                / F.col("total_terminos").cast("double"),
+            )
+            .select("doc", "palabra", "tf")
+        )
+
+        # 5. Calcular DF e IDF manualmente.
+
+        df_terminos = (
+            frecuencias
+            .groupBy("palabra")
+            .agg(
+                F.countDistinct("doc").alias("df")
+            )
+        )
+
+        idf = (
+            df_terminos
+            .withColumn(
+                "idf",
+                F.log(
+                    F.lit(float(total_libros + 1))
+                    / (F.col("df").cast("double") + F.lit(1.0))
+                ) + F.lit(1.0),
+            )
+            .select("palabra", "idf")
+        )
+
+        # 6. Calcular TF-IDF mediante multiplicación manual.
+
+        pesos = (
+            tf
+            .join(idf, on="palabra")
+            .withColumn(
+                "peso_sin_normalizar",
+                F.col("tf") * F.col("idf"),
+            )
+            .select(
+                "doc",
+                "palabra",
+                "peso_sin_normalizar",
+            )
+        )
+
+        # 7. Normalización L2 manual.
+
+        normas = (
+            pesos
+            .groupBy("doc")
+            .agg(
+                F.sqrt(
+                    F.sum(
+                        F.pow("peso_sin_normalizar", 2)
+                    )
+                ).alias("norma_l2")
+            )
+        )
+
+        pesos_normalizados = (
+            pesos
+            .join(normas, on="doc")
+            .withColumn(
+                "peso",
+                F.when(
+                    F.col("norma_l2") > 0,
+                    F.col("peso_sin_normalizar")
+                    / F.col("norma_l2"),
+                ).otherwise(F.lit(0.0)),
+            )
+            .select("doc", "palabra", "peso")
+            .persist(StorageLevel.MEMORY_AND_DISK)
+        )
+
+        reportar(55, "TF-IDF calculado manualmente. Guardando pesos...")
+
+        # 8. Guardar las palabras con mayor peso por libro.
+
+        ventana = (
+            Window
+            .partitionBy("doc")
+            .orderBy(
+                F.col("peso").desc(),
+                F.col("palabra").asc(),
+            )
+        )
+
+        df_pesos = (
+            pesos_normalizados
+            .withColumn(
+                "posicion",
+                F.row_number().over(ventana),
+            )
+            .where(
+                F.col("posicion") <= int(top_palabras_por_libro)
+            )
+            .select(
+                "doc",
+                "palabra",
+                F.col("peso").cast("float").alias("peso"),
+            )
+        )
+
+        df_pesos.coalesce(1).write.mode("overwrite").csv(
+            str(temp_pesos),
+            header=True,
+        )
+
+        # 9. Construir vectores de palabras y pesos.
+
+        esquema_vector = MapType(
+            StringType(),
+            FloatType(),
+            valueContainsNull=False,
+        )
+
+        @F.udf(esquema_vector)
+        def construir_vector(elementos):
+            if not elementos:
+                return {}
+
+            return {
+                elemento["palabra"]: float(elemento["peso"])
+                for elemento in elementos
+            }
+
+        vectores = (
+            pesos_normalizados
+            .groupBy("doc")
+            .agg(
+                F.collect_list(
+                    F.struct(
+                        F.col("palabra"),
+                        F.col("peso").cast("float").alias("peso"),
+                    )
+                ).alias("elementos")
+            )
+            .withColumn(
+                "vec",
+                construir_vector("elementos"),
+            )
+            .select("doc", "vec")
+            .persist(StorageLevel.MEMORY_AND_DISK)
+        )
+
+        reportar(72, "Calculando similitud del coseno...")
+
+        # 10. Calcular producto punto manualmente.
+
         @F.udf(FloatType())
-        def coseno(a, b):
-            return float(a.dot(b))
+        def coseno_manual(vector_a, vector_b):
+            if not vector_a or not vector_b:
+                return 0.0
 
-        a = vectores.select(F.col("doc").alias("libro_a"), F.col("vec").alias("vec_a"))
-        b = vectores.select(F.col("doc").alias("libro_b"), F.col("vec").alias("vec_b"))
+            if len(vector_a) > len(vector_b):
+                vector_a, vector_b = vector_b, vector_a
+
+            producto = sum(
+                float(valor)
+                * float(vector_b.get(palabra, 0.0))
+                for palabra, valor in vector_a.items()
+            )
+
+            return float(producto)
+
+        a = vectores.select(
+            F.col("doc").alias("libro_a"),
+            F.col("vec").alias("vec_a"),
+        )
+
+        b = vectores.select(
+            F.col("doc").alias("libro_b"),
+            F.col("vec").alias("vec_b"),
+        )
 
         sims = (
             a.crossJoin(b)
-            .filter("libro_a != libro_b")
-            .withColumn("similitud", coseno("vec_a", "vec_b"))
-            .select("libro_a", "libro_b", "similitud")
+            .where(F.col("libro_a") != F.col("libro_b"))
+            .withColumn(
+                "similitud",
+                coseno_manual("vec_a", "vec_b"),
+            )
+            .select(
+                "libro_a",
+                "libro_b",
+                "similitud",
+            )
         )
 
-        # Cada libro se compara con los demás; no hace falta materializar la
-        # matriz completa en memoria solo para contarla antes de escribirla.
         total_pares = total_libros * (total_libros - 1)
-        reportar(88, f"Se calcularon {total_pares} pares. Guardando la matriz...")
+
+        reportar(88, "Guardando matriz de similitudes...")
+
         sims.coalesce(1).write.mode("overwrite").csv(
-            str(temp_similitudes), header=True
+            str(temp_similitudes),
+            header=True,
         )
 
         os.replace(temp_pesos, carpeta_pesos)
         os.replace(temp_similitudes, carpeta_similitudes)
-        reportar(98, "Matriz de similitudes guardada correctamente.")
+
+        reportar(98, "Proceso terminado correctamente.")
 
         return total_libros, total_pares
+
     finally:
-        # Spark libera las cachés al detener la sesión. No llamamos a
-        # `unpersist()` aquí porque, si la JVM ya terminó por un error, Spark
-        # 4.x puede lanzar un NullPointerException durante esa limpieza y
-        # ocultar la excepción original del cálculo.
         try:
             spark.catalog.clearCache()
         except Exception:
             pass
+
         try:
             spark.stop()
         except Exception:
             pass
+
         shutil.rmtree(temp_root, ignore_errors=True)
