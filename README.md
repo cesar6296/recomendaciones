@@ -4,7 +4,7 @@ Profe, este es mi proyecto final de **Sistemas Distribuidos**: un sistema de rec
 
 ---
 
-## Explicación de mi aplicación (`app.py`)
+## Explicación de mi aplicación (app.py)
 
 Profe, dividí mi aplicación en los **4 pasos** que nos pidió en las instrucciones:
 
